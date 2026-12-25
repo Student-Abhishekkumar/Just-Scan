@@ -243,3 +243,143 @@ Release (Version 2):
   register/verify before users can install without warnings.
   The developer does this in their own browser/sign-in — never
   via shared passwords or tokens.
+
+## Production-readiness gap analysis (25 Dec 2026)
+
+Verified against the code at `ef88a6d` (6 source files, single
+scan screen) and the npm registry on this date. Library status
+below is the latest version published at check time. Rules for
+every proposal: free/offline only, no ads/backend/login/
+tracking/analytics, documents stay on-device, no dependency
+added without an SDK 58 compatibility check, existing documents
+and backward compatibility preserved.
+
+Installed baseline: expo 58.1.5 / RN 0.88.2 / React 19.3,
+expo-router, expo-camera 58.0.15, expo-print, expo-sharing,
+expo-file-system (new API), react-native-paper, dev-client.
+SDK 58 template targets: minSdk 24, targetSdk 36, compileSdk 37.
+
+### 1. Scanning and image processing
+
+| Gap | Why | Ver | Library / native (maintenance checked) | Risks |
+| --- | --- | --- | --- | --- |
+| On-device test of scanner screen (auto-capture, manual crop, filters, retake, page limit) | PRD V1 features live in the ML Kit/VisionKit UI; `expo-camera` exposes only `requestPdf` + iOS quality | V1 gate | Built-in `expo-camera` (58.0.15, current) | Unknown until tested; determines scope below |
+| Fallback capture when scanner unavailable (no Play Services) | Current code only shows an error; PRD goal "never lose a scan" and budget phones without GMS | V1.5 | `expo-camera` `takePictureAsync` + `expo-image-manipulator` crop (58.0.16, Oct 2026) | Own edge-detect/crop UI is a large build; only basic capture+crop promised |
+| Gallery import | PRD V1 core feature; `expo-camera` wrapper has no gallery option (native ML Kit API has `setGalleryImportAllowed`, not exposed) | V1 import; edge-detect only if scanner UI offers it | `expo-image-picker` 58.0.10 (Oct 2026) copies photo to app storage; no edge detection | Imported photos are un-cropped until editor crop exists |
+| Rotate/crop/resize page images | Page editor + PDF quality/size need it without the scanner | V1 | `expo-image-manipulator` 58.0.16 (official Expo) | Re-encode loses EXIF; keep originals untouched, derive edited copies |
+| Grayscale/mono filter | Listed in PRD filters; manipulator has no grayscale | V1.5 | `@shopify/react-native-skia` 2.14.0 (Oct 2026, heavy) or native filter module | Skia adds large native surface; prefer only if a lighter path fails |
+
+### 2. PDF creation and editing
+
+| Gap | Why | Ver | Library / native | Risks |
+| --- | --- | --- | --- | --- |
+| Page editor: add, retake, delete, reorder, then rebuild | PRD V1 core; impossible today because pages live only in cache | V1 | Own UI over stored page images + existing `expo-print` rebuild in `services/pdf.ts` | Rebuild path memory (see §8); order/index bugs lose pages |
+| PDF quality small/medium/original | PRD V1; scanner PDF quality is fixed by ML Kit | V1 | `expo-image-manipulator` resize/JPEG quality before rebuild | Downscale too far hurts print/OCR; defaults must be tested |
+| Page size A4/Letter/fit-to-image | PRD V1; `expo-print` has one width/height per PDF and letterboxes (`object-fit: contain`) | V1 Letter/A4; fit-to-image V1.5 | `expo-print` (installed) for fixed sizes; per-page sizes need the V2 `pdf-lib` path | "Fit" per page cannot be done in one print job |
+| Landscape pages | Fixed portrait A4 page squashes/letterboxes landscape scans | V1.5 | `expo-print` per-PDF orientation is print-engine dependent; `pdf-lib` (1.17.1, dormant since 2021 but stable pure JS) per-page sizes | Mixed-orientation docs need pdf-lib rebuild |
+| 20-page rebuild reliability | PRD quality bar: 20-page scan on budget phone; base64 HTML is the risky path | V1 gate | Fallback candidate `react-native-images-to-pdf` 0.2.1 (2023 — old, must re-verify vs RN 0.88) or scanner's own PDF | Dormant lib risk; decide only on measured failure |
+
+### 3. Document management
+
+| Gap | Why | Ver | Library / native | Risks |
+| --- | --- | --- | --- | --- |
+| Persistent save (PDF + page images + metadata) | Core V1 promise "still there after restart"; today cache-only | V1 | `expo-file-system` new API (`File.copy`, `Paths.document`) + `expo-sqlite` 58.0.20 (Dec 2026) | File/DB consistency (§4) |
+| Document list (name/date/pages, newest first), search by name, sort | PRD V1 | V1 | Own screens + SQLite queries; `FlatList` built into RN | None significant |
+| In-app PDF viewer | PRD V1 "Open"; zero-dep option `File.preview()` (new FS API) opens system viewer; in-app needs dep | V1 | `react-native-pdf` 7.0.5 + `@config-plugins/react-native-pdf` 14.0.2 (both 2026) in dev build | Plugin/version pairing per SDK; preview() fallback if plugin misbehaves |
+| Rename, delete with confirmation, share saved PDF | PRD V1; share exists only for just-scanned PDF | V1 | Own UI + existing `expo-sharing`; delete removes DB row + files in one transaction-like unit | Partial failure must not orphan or lose files silently |
+
+### 4. Local storage and database reliability
+
+| Gap | Why | Ver | Library / native | Risks |
+| --- | --- | --- | --- | --- |
+| Schema + migrations (`user_version`, additive only) | V2 upgrades must not lose documents; first schema is cheapest to get right | V1 | `expo-sqlite` (58.0.20) | Migration bugs are data-loss bugs; test upgrade path |
+| Write-order + orphan cleanup (file first, then DB insert; sweep unreferenced files on start) | Crash mid-save must not leave phantom rows or lost files | V1 | Own `services/documents.ts` design on new FS API | Needs crash-case thinking + tests |
+| Low-storage guard before save | PRD quality requirement | V1 | New FS API `Paths.availableDiskSpace` | Estimate per-page size conservatively |
+| Cache hygiene (delete scanner cache copies after copying to documents) | Cache holds sensitive pages and can be cleared by OS mid-session | V1 | Own cleanup after successful copy | Copy must verify before deleting cache source |
+| Backup/restore | Already in V2 plan (#8); needs manifest-first design from the start (schema version stored now) | V2 (design V1) | `react-native-zip-archive` 9.5.3 (Oct 2026) candidate | Restore must never wipe data before validation |
+
+### 5. Offline AI and OCR
+
+| Gap | Why | Ver | Library / native | Risks |
+| --- | --- | --- | --- | --- |
+| Text extraction (English + Hindi), copyable | PRD V1 AI feature | V1 | Candidates: `@react-native-ml-kit/text-recognition` 2.0.0 (Sep 2025, peer RN <1.0) or Expo-module `@infinitered/react-native-mlkit-text-recognition` 5.0.1 (Nov 2025); pick by SDK 58 dev-build test, isolate in `services/ocr.ts` | Unbundled ML Kit models download once via Play Services (not fully offline first run); Hindi model separate download |
+| Suggested file name from OCR text | PRD V1 | V1 | Own heuristic over OCR text (first meaningful line, sanitised) | Bad names only — user-editable, low risk |
+| Search inside documents | PRD V1; needs indexed text, not scanning files per query | V1 | SQLite FTS5 virtual table in `expo-sqlite` (bundled SQLite 3.50) | FTS5 availability must be confirmed on device; fallback `LIKE` query |
+| OCR job queue (per page, cancellable, battery-aware) | 20 pages of OCR must not jank UI or overheat budget phones | V1 | Own queue in `services/ocr.ts`, run after save | Ordering/duplicates on retry |
+| Searchable text layer inside PDF (English, then Hindi?) | V2 #7; in-app search (§5) does not make the PDF itself searchable | V2 | `pdf-lib` (dormant, stable) for English; Hindi shaping unreliable — see V2 table | Hindi layer may be descoped by decision |
+
+### 6. Privacy and security
+
+| Gap | Why | Ver | Library / native | Risks |
+| --- | --- | --- | --- | --- |
+| Verify no network surfaces (permissions audit at prebuild) | Privacy promise; currently no analytics/network deps installed | V1 | Prebuild manifest review; keep dependency list minimal | Scanner's Play Services module is on-device; document it |
+| Exclude app data from Android cloud backup | ID/receipt scans must not silently leave the device via Auto Backup | V1 | Native config at prebuild (`allowBackup=false`/rules) via config plugin, CNG-generated `android/` never hand-edited | Must verify generated manifest |
+| Screenshot/recents protection option | Sensitive IDs visible in screenshots/recents thumbnails | V1.5 | `expo-screen-capture` 58.0.6 (Oct 2026, official) | Users may want screenshots; make it a setting, default off |
+| App lock (biometric/PIN), password PDFs | V2 #6/#5 | V2 | `expo-local-authentication` 58.0.3 + `expo-secure-store` 58.0.4 (+ `expo-crypto` 58.0.9 for PIN hash); password PDFs blocked (see V2) | Biometric misreport on Android ≤10 (known issue) — test |
+| Secure deletion semantics documented | "Delete" should remove PDF + page images + OCR text | V1 | Own delete path (§3) | Flash storage caveat: cannot guarantee cryptographic erase; UI wording stays honest |
+
+### 7. UI/UX and accessibility
+
+| Gap | Why | Ver | Library / native | Risks |
+| --- | --- | --- | --- | --- |
+| List/empty/loading/error states, dialogs | Only one screen exists; PRD flows need list → scan → viewer | V1 | React Native Paper (installed) components per PRD folder plan | — |
+| Dark mode | Theme is light-only while `userInterfaceStyle` is automatic | V1.5 | Paper `MD3DarkTheme` (already in installed lib) | Contrast checks needed |
+| Accessibility: labels, focus order, ≥48dp targets, TalkBack pass, large-font layout | Store users include low-vision/motor-impaired users; Paper defaults help but screenreader text is unaudited | V1 basics, V1.5 audit | Built-in RN accessibility props; `expo-image` thumbnail caching | Fixed thumbnail heights must grow with font scale |
+| Replace Expo template icon/splash assets | Ships third-party branding; icon is 799 KB template PNG | V1 (before release) | Own assets in `assets/` | Trivial; do before any public APK |
+| UI language decision (English-only V1; Hindi UI?) | PRD targets Hindi OCR users; UI strings currently English-only | Decision at V1; Hindi UI V3 if approved | Own strings; no i18n lib needed initially | Scope creep if pulled into V1 |
+
+### 8. Performance and memory
+
+| Gap | Why | Ver | Library / native | Risks |
+| --- | --- | --- | --- | --- |
+| Downscaled thumbnails for list/editor | Full-res page images in `Image` risk jank/OOM on budget phones | V1 | Generate ~300px thumbs at save time via `expo-image-manipulator`; render with `expo-image` 58.0.19 (installed, caching) | Extra storage per page (small) |
+| Avoid loading all pages/base64 at once; FlatList virtualisation | 20-page scans: memory ceiling | V1 | Own paging/list code; rebuild path streams page-by-page read in `services/pdf.ts` | `expo-print` HTML still holds all base64 at once — gated by 20-page test |
+| Storage budget (PDF + originals + thumbs + OCR) | Page images kept for editing roughly double size; low-end devices ~32–64 GB | V1 policy | Show per-document size in list (PRD-adjacent, cheap); thumbs small | Policy decision: keep originals always (editor requirement) |
+| Startup + first-scan latency | Scanner module download on first use (Play Services) confuses "offline" promise | V1 | Preflight availability message exists (`ScannerUnavailableError`); add first-run note | Cannot bundle ML Kit scanner offline |
+
+### 9. Automated testing and QA
+
+| Gap | Why | Ver | Library / native | Risks |
+| --- | --- | --- | --- | --- |
+| Unit tests: PDF HTML build, name suggestion, schema/migrations, delete-cleanup logic | No tests exist today (`tsc`/`lint`/`doctor` only) | V1 | `jest-expo` 58.0.18 (Dec 2026, official preset) + existing eslint/tsc | Native modules need mocks; keep tests on pure/services layer |
+| Device test matrix + upgrade test | PRD requires real-phone tests; V1→V2 upgrade must not lose documents | V1, repeat V2 | Manual checklist in README (exists for M1); ADB-driven log capture | Tester time is the only cost; no paid device farms |
+| CI on push (tsc, lint, tests) | Catches breakage before release builds | V1.5 | GitHub Actions (repo currently private — minutes may meter; keep workflow tiny) | Private-repo minutes; decide when repo visibility decided |
+
+### 10. Android compatibility and APK distribution
+
+| Gap | Why | Ver | Library / native | Risks |
+| --- | --- | --- | --- | --- |
+| `eas.json` + build profiles, `versionCode` policy | No release process exists; `app.json` has no versionCode (defaults 1) | V1 release | EAS Build (free tier limits apply) or local `expo run:android` release build | Signing-key custody decision (EAS-held vs local `*.jks`); keys never in Git (`*.jks/*.p12/*.pem` already git-ignored) |
+| Device matrix: minSdk 24+, no-Play-Services devices, large screens/foldables, Android 16KB page-size devices | SDK 58 target/compile 36/37; native libs must align 16 KB | V1 | Template defaults; verify at first prebuild/build log | ML Kit scanner 16 KB issue was reported upstream — check build on 16 KB emulator/device |
+| Developer verification + repo visibility decision | Public GitHub APKs from 2027 face unverified-installer friction (see V2 release notes) | V1 release decision | Android Developer Console / limited-distribution account (developer’s own sign-in) | Public repo decision is the user’s; downloads from a private repo are not public |
+| iOS | PRD: Android first, iOS may follow | V3 | Same code; VisionKit path already coded via `expo-camera` | Mac/Xcode + Apple account cost — violates "free" unless user decides otherwise |
+
+### Roadmap (approved order)
+
+1. **V1-A:** Phone-test Milestone 1 as-is (2-page scan, scanner
+   controls inventory, share, cancel, 15–20 page scan). Fixes
+   from this test can change items marked "gate" above.
+2. **V1-B:** Storage + SQLite + document list/search-by-name
+   (§4 design rules included).
+3. **V1-C:** Viewer, rename, delete-with-confirmation, share
+   saved (evaluate `File.preview()` vs `react-native-pdf`).
+4. **V1-D:** Page editor (add/retake/delete/reorder/rotate/crop),
+   PDF quality + Letter page size, gallery import (picker).
+5. **V1-E:** OCR extract/copy + suggested name + FTS search
+   inside documents (§5).
+6. **V1-F:** Errors/low-storage, dark-mode decision, a11y
+   basics, real icon/splash, unit tests for services/schema.
+7. **V1 release:** `eas.json`, versionCode, signing custody,
+   signed APK, GitHub Release — after explicit decisions on
+   repo visibility and developer verification.
+8. **V1.5:** grayscale filter, fallback capture for
+   no-Play-Services devices, screenshot-protection setting,
+   CI, fit-to-image/landscape rebuild via `pdf-lib` if needed,
+   backup-exclusion verification.
+9. **V2:** as previously planned — merge/split/import,
+   compress, folders/favorites, backup, signatures, app lock,
+   English searchable layer (+ Hindi only if proven),
+   password PDFs only if a free library verifies.
+10. **V3:** iOS (needs paid Apple account — decision), tags/
+    batch actions, user-picked automatic export folder,
+    Hindi UI, home-screen shortcuts.
