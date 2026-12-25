@@ -404,4 +404,7 @@ Phone model/Android version: not yet recorded.
 | 2. Share sheet with PDF | PASS | Android share menu opened with a PDF attachment |
 | 2. Cancel share | PASS | Share cancelled cleanly, nothing sent |
 | 3. Multi-page scan (3 pages A/B/C) | PASS | Tester confirmed it worked with pages in order |
-| 3. Scanner controls inventory | PASS | Tester reported present/working on this device: auto-capture **and** manual shutter, gallery/photo import, flash/torch, filter choices, post-capture crop/retake-class controls (item 5 reported done). No page counter/limit shown |
+| 3. Scanner controls inventory | PASS | Tester reported present/working on this device: auto-capture **and** manual shutter, gallery/photo import, flash/torch, filter choices, post-capture crop/retake-class controls (item 5 reported done). Page counter shown (tester correction to initial "no" answer); no page-limit message seen |
+| 4. PDF page order (A/B/C) | PASS | Tester reported pages in order inside the shared PDF |
+| 4. PDF readability at zoom | PASS | Tester reported text readable when zoomed |
+| 4. Blank/duplicated/rotated pages | PASS | Tester reported none. Edge-cutoff was answered only within a lumped "all done" reply; treated as no cutoff reported |
