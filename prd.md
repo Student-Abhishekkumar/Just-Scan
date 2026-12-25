@@ -398,3 +398,8 @@ Phone model/Android version: not yet recorded.
 | 1. App launch | PASS | Opens to Just Scan home screen |
 | 1. Scanner availability/opening | PASS | System scanner opens on the test device (Play Services present) |
 | 1. Cancel handling | PASS | Backing out of the scanner returns to the app with no error |
+| 2. Single-page scan | PASS | One readable page captured |
+| 2. Page thumbnail | PASS | "Page 1" thumbnail shown in app |
+| 2. Scanner PDF generated | PASS | Hint showed "PDF ready from scanner" (scanner `pdfUri` present) |
+| 2. Share sheet with PDF | PASS | Android share menu opened with a PDF attachment |
+| 2. Cancel share | PASS | Share cancelled cleanly, nothing sent |
