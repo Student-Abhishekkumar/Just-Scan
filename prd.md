@@ -403,3 +403,5 @@ Phone model/Android version: not yet recorded.
 | 2. Scanner PDF generated | PASS | Hint showed "PDF ready from scanner" (scanner `pdfUri` present) |
 | 2. Share sheet with PDF | PASS | Android share menu opened with a PDF attachment |
 | 2. Cancel share | PASS | Share cancelled cleanly, nothing sent |
+| 3. Multi-page scan (3 pages A/B/C) | PASS | Tester confirmed it worked with pages in order |
+| 3. Scanner controls inventory | PENDING | Tester to list buttons/controls shown by the system scanner screen (auto-capture, crop, filters, gallery import, flash, retake) |
