@@ -383,3 +383,18 @@ SDK 58 template targets: minSdk 24, targetSdk 36, compileSdk 37.
 10. **V3:** iOS (needs paid Apple account — decision), tags/
     batch actions, user-picked automatic export folder,
     Hindi UI, home-screen shortcuts.
+
+## V1-A device test results
+
+Tested by the developer on their Android phone using the
+`v1.0.0-test.1` draft-release APK (release-variant build,
+debug-signed test certificate; SHA-256
+`E0E83ACE33281117C2CDE3EBED455AF23E5F5E69E88B40EFB1F4F325B15DC152`).
+No USB/ADB was used; results are the tester's on-device reports.
+Phone model/Android version: not yet recorded.
+
+| Test | Result | Notes |
+| --- | --- | --- |
+| 1. App launch | PASS | Opens to Just Scan home screen |
+| 1. Scanner availability/opening | PASS | System scanner opens on the test device (Play Services present) |
+| 1. Cancel handling | PASS | Backing out of the scanner returns to the app with no error |
