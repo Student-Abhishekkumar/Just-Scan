@@ -190,3 +190,56 @@ All data stays on the phone, so no server or cloud storage is needed.
 Page images are also kept in the app's folder, so pages can be edited and the PDF rebuilt later.
 
 Uninstalling the app deletes this data. Users should share or export any PDF they need to keep.
+
+## Version 2
+
+Gate: Version 2 work starts only after Version 1 is tested on a
+real phone and released. Until then this section is a plan, not
+code. All Version 2 features must be offline and free, with no
+ads, backend, login or tracking.
+
+| # | Feature | Done when | Feasibility (checked Dec 2026) |
+| --- | --- | --- | --- |
+| 1 | Merge and split PDFs; import existing PDFs | Imported PDF appears in the list; merge/split produce correct page order/count; encrypted inputs fail with a clear message | Merge/split unencrypted PDFs with `pdf-lib` (pure JS, free) is reliable. `pdf-lib` cannot read encrypted PDFs. Imported PDFs have no stored page images unless pages are rendered (no free RN renderer — Android `PdfRenderer` would need a custom native module) |
+| 2 | Compress PDFs | Smaller file at chosen quality, still readable | Reliable for scans: resize/re-encode page images and rebuild. Limited for imported PDFs (existing PDF images cannot be re-compressed without rendering them) |
+| 3 | Folders and favorites | Documents can be moved to folders, marked favorite, filtered | Pure SQLite schema change; no new library. Reliable |
+| 4 | Signatures | User draws a signature, places it on a page, saved PDF shows it | Feasible: capture signature as PNG, stamp with `pdf-lib`. This is a picture of a signature, not cryptographic signing — must be labelled as such in the UI |
+| 5 | Password-protected PDFs | Protected PDF opens only with the password in other viewers | **Blocked**: `pdf-lib` cannot write encrypted PDFs. Paid SDKs violate the free rule. A claimed free native option (`@doko/react-native-pdf-editor`, AES-256) must be compatibility- and license-checked before any promise is made |
+| 6 | App lock (fingerprint or PIN) | App locks on reopen; unlocks with enrolled fingerprint or PIN | Official Expo modules for SDK 58: `expo-local-authentication` + `expo-secure-store` (PIN stored only as hash). Free/offline. Known issue: biometric availability can misreport on Android ≤10 — must test on the target phone |
+| 7 | Searchable text inside PDFs, including Hindi | PDF text can be found/copied in other viewers, English and Hindi | English invisible text layer via `pdf-lib`: feasible. Hindi: `pdf-lib` drops shaping/GPOS positioning, so Devanagari conjuncts/matras come out wrong without an embedded Devanagari font plus a shaping-aware layout — unreliable for free today. Hindi text stays searchable inside the app (SQLite); in-PDF Hindi layer only if an on-device test passes |
+| 8 | Export and restore a backup file | One backup file restores all documents, page images and details on a fresh install | Feasible with a native zip library in a dev build (e.g. `react-native-zip-archive`) or an SAF folder export. Restore must validate a manifest (version + file list) before touching existing data |
+
+Building order (one feature at a time, each tested on a real
+phone and committed before the next): 1 → 2 → 3 → 8 → 4 → 6 → 7
+(English layer first) → 5 only if a free, reliable library
+verifies. Features 5 and the Hindi part of 7 may be dropped or
+descoped by decision, recorded here, before building.
+
+Upgrade safety (hard requirement): updating from Version 1 must
+not lose any documents. Same package id
+(`com.studentabhishekkumar.justscan`) and same signing key,
+higher version code, additive-only SQLite migrations, unchanged
+file layout. Tested on a real phone holding Version 1 documents
+before the Version 2 APK is published.
+
+Release (Version 2):
+
+- Signed APK (not AAB), same package id and signing key as
+  Version 1, higher version number, published as v2.0.0 in
+  GitHub Releases with short release notes. Signing keys stay
+  out of code and Git (EAS-held or local `*.jks`, git-ignored).
+- The GitHub repository is currently private; its downloads are
+  not public. Making the repo (or a release) public needs an
+  explicit decision first.
+- Android developer verification: distributing APKs outside
+  Google Play falls under Google's Android Developer Console
+  verification (identity check; a limited-distribution account
+  for sharing to up to 50 devices without a government ID was
+  announced for students/hobbyists). Protections for unverified
+  sideloading began Sep 2026 in select regions and expand
+  globally on certified devices in 2027. Own-phone installs via
+  USB/ADB during development are not the blocked path; public
+  GitHub Releases distribution may need the developer to
+  register/verify before users can install without warnings.
+  The developer does this in their own browser/sign-in — never
+  via shared passwords or tokens.
