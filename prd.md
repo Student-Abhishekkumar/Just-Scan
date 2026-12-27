@@ -170,10 +170,11 @@ Hard rule applied: free only — no paid kits/subscriptions.
 | HeroUI Native free core (Apache-2.0) | **Best migration candidate if migrating** | Explicit Expo SDK 58/RN 0.88 support, actively maintained (v1.1.2, Dec 2026), free MCP/skills. Cost: medium migration, Uniwind/Tailwind v4 adoption, custom Appbar/FAB/Segmented/ProgressBar. Needs a spike to confirm New Architecture behaviour on device |
 | Instamobile/Dopebase templates | Reject | Paid one-product licences, SDK 56 CLI codebase, backend bloat; extracting screens legally murky |
 
-Current decision pending: stay on React Native Paper (polish
-only) vs a time-boxed HeroUI Native free-core spike on 1–2
-screens. No migration without that decision; Paper code is not
-rewritten on speculation.
+Decision (27 Dec 2026): **No full UI migration.** The developer
+declined replacing the Paper UI. A HeroUI migration was built on
+branch `ui-heroui` (not merged, abandoned) to evaluate it; the
+production UI remains React Native Paper with the Ink & Paper
+design tokens already applied. Revisit only on explicit request.
 
 ## Success measures
 
