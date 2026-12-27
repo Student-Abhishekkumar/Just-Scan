@@ -41,3 +41,7 @@ example
 # generated native folders
 /ios
 /android
+
+# Built APKs/AABs are published via GitHub Releases, never committed
+*.apk
+*.aab

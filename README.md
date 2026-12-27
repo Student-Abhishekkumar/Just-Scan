@@ -1,62 +1,42 @@
 # Just Scan
 
-Scan paper documents with the phone camera and save them as PDFs.
-Files stay on the device. Android first. See `prd.md` (source of truth).
+Scan paper documents with the phone camera, save them as PDFs on the
+device, and share them. No account, no ads, no backend — documents
+never leave the phone except through your own share action.
+See `prd.md` (source of truth).
 
-## Status: Milestone 1 — scan, create PDF, share
+## Features (V1)
 
-Done in code:
+- Scan 1–many pages (ML Kit system scanner: auto-capture, manual
+  shutter, flash, filters, crop/retake, gallery import in-scanner)
+- Review pages before saving: reorder, rotate, retake, delete (undo),
+  add more scans or import photos from the gallery
+- PDF quality (Small/Medium/Original) and page size (A4/Letter/Fit)
+- Save to the document list (SQLite + app-private files; survives
+  restarts), search by name and by text inside documents, sort
+- Open in the built-in PDF viewer, rename, delete (with confirmation),
+  share the PDF, export the current page as an image
+- On-device OCR (English + Hindi/Devanagari) with suggested file
+  names and full-text search inside documents
+- Light/dark theme following the system setting
 
-- `src/services/scanner.ts` — system document scanner wrapper (`expo-camera`);
-  checks `isDocumentScannerAvailable` first so "unavailable" (error) and
-  "user cancelled" (silent) stay separate; `requestPdf: true`
-- `src/services/pdf.ts` — scanner's own PDF for unedited scans, else page
-  images → one A4 PDF (`expo-print`, reads via new `expo-file-system` API)
-- `src/services/share.ts` — system share sheet (`expo-sharing`)
-- `src/app/index.tsx` — Scan → thumbnails → Create PDF & share
+Scanner PDF (produced by ML Kit) is used for unedited scans at
+Original/A4; edits or other settings rebuild the PDF from page images.
 
-Not yet: saving/SQLite, document list, viewer, rename/delete,
-page editor, OCR (Milestones 2–7 in `prd.md`).
+## Run on a real Android phone
 
-Packages were installed with `npx expo install` against Expo SDK 58
-(latest stable at build time; SDK 59 was still beta). Do not upgrade
-the SDK mid-version-1 without re-checking every native library.
-
-## Run on a real Android phone (required — Expo Go cannot scan)
-
-The scanner is native code, so this needs a development build,
-not Expo Go.
+The scanner, OCR and PDF viewer are native code — Expo Go cannot run
+this app. Build and install a development build:
 
 ```powershell
-cd "D:\Just Scan"
-npm install        # only needed on a fresh clone
+cd D:\JustScan
+npm install
 npx expo run:android --device
 ```
 
-Prerequisites: Android phone with USB debugging (or installed
-Expo dev client), Google Play Services on the phone (the ML Kit
-scanner needs it and downloads its module on first use — so the
-first scan needs internet, later scans work offline).
-
-Alternative without a local Android SDK: `npx eas-cli@latest build
---profile development --platform android` (needs an Expo account;
-no `eas.json` exists yet — run `eas build:configure` first).
-
-## Test Milestone 1
-
-1. App opens with a **Scan document** button.
-2. Tap it: the system scanner opens (ML Kit on Android).
-   Scan 2 pages of a document, confirm.
-   (Note what the scanner screen offers: auto-capture, manual
-   crop, filters, retake — this decides Milestone 5 scope.)
-3. Thumbnails appear, in order, labelled Page 1, Page 2.
-4. Tap **Create PDF & share**: the share sheet opens.
-   Send the PDF to yourself (email/WhatsApp/drive) and open it:
-   2 pages, correct order, readable.
-5. Scan again and cancel inside the scanner: back on the home
-   screen, no error shown.
-6. Report back: phone model, Android version, and any step that
-   failed (exact message). Then Milestone 2 starts.
+Prerequisites: Android phone with USB debugging, Google Play Services
+(the ML Kit scanner + OCR models download on first use — first scan
+needs internet, afterwards it works offline).
 
 ## Verify (no device needed)
 
@@ -64,13 +44,13 @@ no `eas.json` exists yet — run `eas build:configure` first).
 npx tsc --noEmit
 npx expo lint
 npx expo-doctor
+npm test
 ```
 
 ## Rules
 
-- No backend, login, ads or analytics. Documents never leave the phone
-  except through the user's own share action.
-- Never commit signing keys/passwords (`.gitignore` already covers
-  `*.jks`, `*.p12`, `*.pem`, …). Signing is handled by EAS, not code.
+- No backend, login, ads or analytics. Documents stay on the device.
+- Never commit signing keys/passwords (`.gitignore` covers
+  `*.jks`, `*.p12`, `*.pem`, …).
 - Screens never call native libraries directly — go through
-  `src/services/`.
+  `src/services/` (viewer exception: `src/components/document/PdfViewer.tsx`).
