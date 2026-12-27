@@ -408,3 +408,24 @@ Phone model/Android version: not yet recorded.
 | 4. PDF page order (A/B/C) | PASS | Tester reported pages in order inside the shared PDF |
 | 4. PDF readability at zoom | PASS | Tester reported text readable when zoomed |
 | 4. Blank/duplicated/rotated pages | PASS | Tester reported none. Edge-cutoff was answered only within a lumped "all done" reply; treated as no cutoff reported |
+| 5. 20-page scan | PENDING | Tester has not yet reported this test (superseded by full-V1 build instruction, 27 Dec 2026). Memory numbers cannot be read without USB/ADB; pass condition here is completing 20 pages with no crash/freeze |
+
+## V1 implementation status (27 Dec 2026)
+
+Implemented in code (commit `8fd24cc`), verified by
+`tsc`/`expo lint`/`expo-doctor` (20/20)/Jest (7/7) and a
+successful Android debug build including all new native
+libraries. **Not yet device-tested** — needs the next test APK
+on the phone: saving/list/search, viewer, rename/delete,
+page editor, quality/page-size, gallery import, OCR
+(English + Devanagari via `@react-native-ml-kit/text-recognition`
+2.0.0, chosen as the only Devanagari-capable candidate;
+SDK 58 build compiles, runtime on New Architecture unverified),
+suggested names, search-inside-documents (SQLite FTS5),
+dark mode, new icons.
+
+Notes: `expo-doctor` excludes the OCR library from its
+New-Architecture directory check (known dormant upstream);
+grayscale filter and no-Play-Services fallback camera remain
+V1.5 per the gap analysis; `fit` page size derives from the
+first page (single-size `expo-print` limitation).
