@@ -13,6 +13,7 @@
     },
     "android": {
       "package": "com.studentabhishekkumar.justscan",
+      "versionCode": 3,
       "adaptiveIcon": {
         "backgroundColor": "#F7F5F0",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

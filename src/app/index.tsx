@@ -1,8 +1,9 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import {
   ActivityIndicator,
+  Banner,
   Button,
   FAB,
   Menu,
@@ -22,6 +23,12 @@ import { scanDocument, ScannerUnavailableError } from '@/services/scanner';
 import { sharePdf } from '@/services/share';
 import { newSessionPage, scanSessionActions } from '@/state/scanSession';
 import { defaultDocumentName } from '@/services/suggestedName';
+import {
+  checkForUpdate,
+  dismissUpdate,
+  openUpdateDownload,
+  type UpdateInfo,
+} from '@/services/appUpdate';
 import { radius, spacing } from '@/theme/paperTheme';
 
 const SORT_LABELS: Record<SortKey, string> = {
@@ -45,6 +52,19 @@ export default function HomeScreen() {
   const [renameTarget, setRenameTarget] = useState<DocumentSummary | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DocumentSummary | null>(null);
   const [snackbar, setSnackbar] = useState<string | null>(null);
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    checkForUpdate().then((info) => {
+      if (!cancelled && info) {
+        setUpdateInfo(info);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -134,6 +154,28 @@ export default function HomeScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
+      {updateInfo ? (
+        <Banner
+          visible
+          icon="cellphone-arrow-down"
+          actions={[
+            {
+              label: 'Download',
+              onPress: () => {
+                openUpdateDownload(updateInfo.downloadUrl).catch(() => undefined);
+              },
+            },
+            {
+              label: 'Later',
+              onPress: () => {
+                dismissUpdate(updateInfo.tag).catch(() => undefined);
+                setUpdateInfo(null);
+              },
+            },
+          ]}>
+          {`Update available: Just Scan ${updateInfo.tag}. Tap Download to get the new APK.`}
+        </Banner>
+      ) : null}
       {!loading && !error ? (
         <>
           <Searchbar
