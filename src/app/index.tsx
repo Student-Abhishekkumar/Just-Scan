@@ -1,28 +1,32 @@
 import { useCallback, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
-import {
-  ActivityIndicator,
-  Button,
-  FAB,
-  Menu,
-  Searchbar,
-  Snackbar,
-  Text,
-  useTheme,
-} from 'react-native-paper';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 
 import { DocumentCard } from '@/components/DocumentCard';
 import { DeleteDialog, RenameDialog } from '@/components/ConfirmDialogs';
+import {
+  AppButton,
+  AppFab,
+  AppMenu,
+  AppSearchField,
+  AppSpinner,
+  AppText,
+  useAppToast,
+} from '@/components/ui';
 import type { SortKey } from '@/db/database';
-import { deleteDocument, listDocuments, renameDocument, type DocumentSummary } from '@/services/documents';
+import {
+  deleteDocument,
+  listDocuments,
+  renameDocument,
+  type DocumentSummary,
+} from '@/services/documents';
 import { makeThumbnail } from '@/services/images';
 import { scanDocument, ScannerUnavailableError } from '@/services/scanner';
 import { sharePdf } from '@/services/share';
-import { newSessionPage, scanSessionActions } from '@/state/scanSession';
 import { defaultDocumentName } from '@/services/suggestedName';
-import { radius, spacing } from '@/theme/paperTheme';
+import { newSessionPage, scanSessionActions } from '@/state/scanSession';
+import { spacing } from '@/theme/paperTheme';
 
 const SORT_LABELS: Record<SortKey, string> = {
   newest: 'Newest first',
@@ -32,8 +36,8 @@ const SORT_LABELS: Record<SortKey, string> = {
 };
 
 export default function HomeScreen() {
-  const theme = useTheme();
   const router = useRouter();
+  const showToast = useAppToast();
   const [docs, setDocs] = useState<DocumentSummary[]>([]);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<SortKey>('newest');
@@ -44,7 +48,6 @@ export default function HomeScreen() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [renameTarget, setRenameTarget] = useState<DocumentSummary | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DocumentSummary | null>(null);
-  const [snackbar, setSnackbar] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -79,7 +82,7 @@ export default function HomeScreen() {
       scanSessionActions.setInitial(pages, outcome.scannerPdfUri, defaultDocumentName());
       router.push('/scan-session');
     } catch (e) {
-      setSnackbar(
+      showToast(
         e instanceof ScannerUnavailableError
           ? e.message
           : e instanceof Error
@@ -94,7 +97,7 @@ export default function HomeScreen() {
     try {
       await sharePdf(doc.pdfUri, `Share ${doc.name}`);
     } catch (e) {
-      setSnackbar(e instanceof Error ? e.message : 'Could not share this PDF.');
+      showToast(e instanceof Error ? e.message : 'Could not share this PDF.');
     } finally {
       setBusyId(null);
     }
@@ -106,10 +109,10 @@ export default function HomeScreen() {
     try {
       await renameDocument(renameTarget.id, name);
       setRenameTarget(null);
-      setSnackbar('Renamed');
+      showToast('Renamed');
       await load();
     } catch (e) {
-      setSnackbar(e instanceof Error ? e.message : 'Could not rename.');
+      showToast(e instanceof Error ? e.message : 'Could not rename.');
     } finally {
       setBusyId(null);
     }
@@ -121,10 +124,10 @@ export default function HomeScreen() {
     try {
       await deleteDocument(deleteTarget.id);
       setDeleteTarget(null);
-      setSnackbar('Deleted');
+      showToast('Deleted');
       await load();
     } catch (e) {
-      setSnackbar(e instanceof Error ? e.message : 'Could not delete.');
+      showToast(e instanceof Error ? e.message : 'Could not delete.');
     } finally {
       setBusyId(null);
     }
@@ -133,101 +136,90 @@ export default function HomeScreen() {
   const searching = query.trim().length > 0;
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
+    <View style={styles.container} className="bg-background">
       {!loading && !error ? (
         <>
-          <Searchbar
-            placeholder="Search documents"
-            icon="magnify"
-            clearIcon={query.length > 0 ? 'close-circle' : undefined}
-            onClearIconPress={() => setQuery('')}
+          <AppSearchField
             value={query}
             onChangeText={setQuery}
+            placeholder="Search documents"
             accessibilityLabel="Search documents"
-            accessibilityHint="Filters by document name and text inside documents"
-            style={{ backgroundColor: theme.colors.surface }}
           />
           <View style={styles.sortRow}>
-            <Text
-              variant="bodySmall"
-              style={{ color: theme.colors.onSurfaceVariant }}
-              accessibilityLiveRegion="polite">
+            <AppText variant="bodySmall" muted accessibilityLiveRegion="polite">
               {searching
                 ? `${docs.length} result${docs.length === 1 ? '' : 's'} for “${query.trim()}”`
                 : `${docs.length} document${docs.length === 1 ? '' : 's'}`}
-            </Text>
-            <Menu
-              visible={sortOpen}
-              onDismiss={() => setSortOpen(false)}
-              anchorPosition="bottom"
-              anchor={
-                <Button
-                  mode="text"
-                  compact
-                  icon="swap-vertical"
-                  accessibilityLabel={`Sort, currently ${SORT_LABELS[sort]}`}
-                  onPress={() => setSortOpen(true)}>
-                  {SORT_LABELS[sort]}
-                </Button>
+            </AppText>
+            <AppMenu
+              open={sortOpen}
+              onOpenChange={setSortOpen}
+              trigger={
+                <View style={styles.sortTrigger}>
+                  <MaterialCommunityIcons name="swap-vertical" size={18} color="#0C5B45" />
+                  <AppText variant="labelLarge" style={styles.sortLabel}>
+                    {SORT_LABELS[sort]}
+                  </AppText>
+                  <MaterialCommunityIcons name="chevron-down" size={18} color="#0C5B45" />
+                </View>
               }
-              contentStyle={{ minWidth: 200 }}>
-              {(Object.keys(SORT_LABELS) as SortKey[]).map((key) => (
-                <Menu.Item
-                  key={key}
-                  leadingIcon={sort === key ? 'check' : undefined}
-                  title={SORT_LABELS[key]}
-                  onPress={() => {
-                    setSort(key);
-                    setSortOpen(false);
-                  }}
-                />
-              ))}
-            </Menu>
+              items={(Object.keys(SORT_LABELS) as SortKey[]).map((key) => ({
+                icon: sort === key ? 'check' : undefined,
+                title: SORT_LABELS[key],
+                onPress: () => setSort(key),
+              }))}
+            />
           </View>
         </>
       ) : null}
 
       {loading ? (
         <View style={styles.stateBox}>
-          <ActivityIndicator size="large" color={theme.colors.primary} />
-          <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
+          <AppSpinner size="large" />
+          <AppText variant="bodyMedium" muted>
             Loading documents…
-          </Text>
+          </AppText>
         </View>
       ) : error ? (
         <View style={styles.stateBox}>
-          <MaterialCommunityIcons name="alert-circle-outline" size={48} color={theme.colors.error} />
-          <Text variant="titleMedium">Could not load documents</Text>
-          <Text variant="bodyMedium" style={[styles.stateBody, { color: theme.colors.onSurfaceVariant }]}>
+          <MaterialCommunityIcons name="alert-circle-outline" size={48} color="#B3261E" />
+          <AppText variant="titleMedium">Could not load documents</AppText>
+          <AppText variant="bodyMedium" muted style={styles.stateBody}>
             {error}
-          </Text>
-          <Button mode="outlined" icon="refresh" onPress={() => { setLoading(true); load(); }}>
+          </AppText>
+          <AppButton
+            variant="outlined"
+            icon="refresh"
+            onPress={() => {
+              setLoading(true);
+              load();
+            }}>
             Try again
-          </Button>
+          </AppButton>
         </View>
       ) : docs.length === 0 ? (
         <View style={styles.stateBox}>
           {searching ? (
             <>
-              <MaterialCommunityIcons name="magnify-close" size={48} color={theme.colors.onSurfaceVariant} />
-              <Text variant="titleMedium">No matches</Text>
-              <Text variant="bodyMedium" style={[styles.stateBody, { color: theme.colors.onSurfaceVariant }]}>
+              <MaterialCommunityIcons name="magnify-close" size={48} color="#46554F" />
+              <AppText variant="titleMedium">No matches</AppText>
+              <AppText variant="bodyMedium" muted style={styles.stateBody}>
                 {`No documents match “${query.trim()}”.`}
-              </Text>
-              <Button mode="outlined" onPress={() => setQuery('')}>
+              </AppText>
+              <AppButton variant="outlined" onPress={() => setQuery('')}>
                 Clear search
-              </Button>
+              </AppButton>
             </>
           ) : (
             <>
-              <MaterialCommunityIcons name="file-document-outline" size={64} color={theme.colors.onSurfaceVariant} />
-              <Text variant="titleMedium">No documents yet</Text>
-              <Text variant="bodyMedium" style={[styles.stateBody, { color: theme.colors.onSurfaceVariant }]}>
+              <MaterialCommunityIcons name="file-document-outline" size={64} color="#46554F" />
+              <AppText variant="titleMedium">No documents yet</AppText>
+              <AppText variant="bodyMedium" muted style={styles.stateBody}>
                 Scan your first document to see it here.
-              </Text>
-              <Button mode="contained" icon="camera" onPress={onScan}>
+              </AppText>
+              <AppButton variant="contained" icon="camera" onPress={onScan}>
                 Scan document
-              </Button>
+              </AppButton>
             </>
           )}
         </View>
@@ -247,7 +239,6 @@ export default function HomeScreen() {
                 setRefreshing(true);
                 load();
               }}
-              tintColor={theme.colors.primary}
             />
           }
           renderItem={({ item }) => (
@@ -263,14 +254,7 @@ export default function HomeScreen() {
       )}
 
       {!loading && !error && docs.length > 0 ? (
-        <FAB
-          icon="camera"
-          label="Scan"
-          onPress={onScan}
-          accessibilityLabel="Scan a document"
-          style={[styles.fab, { backgroundColor: theme.colors.primaryContainer }]}
-          color={theme.colors.onPrimaryContainer}
-        />
+        <AppFab label="Scan" icon="camera" onPress={onScan} accessibilityLabel="Scan a document" />
       ) : null}
 
       <RenameDialog
@@ -289,9 +273,6 @@ export default function HomeScreen() {
         onDismiss={() => setDeleteTarget(null)}
         onConfirm={onDeleteConfirm}
       />
-      <Snackbar visible={snackbar !== null} onDismiss={() => setSnackbar(null)} duration={6000}>
-        {snackbar}
-      </Snackbar>
     </View>
   );
 }
@@ -309,6 +290,16 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     minHeight: 36,
   },
+  sortTrigger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xxs,
+    paddingVertical: spacing.xs,
+    paddingHorizontal: spacing.sm,
+  },
+  sortLabel: {
+    color: '#0C5B45',
+  },
   listContent: {
     paddingVertical: spacing.md,
     paddingBottom: 96,
@@ -322,11 +313,5 @@ const styles = StyleSheet.create({
   },
   stateBody: {
     textAlign: 'center',
-  },
-  fab: {
-    position: 'absolute',
-    right: spacing.lg,
-    bottom: spacing.lg,
-    borderRadius: radius.xl,
   },
 });

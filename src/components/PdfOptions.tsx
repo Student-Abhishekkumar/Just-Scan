@@ -1,6 +1,6 @@
 import { StyleSheet, View } from 'react-native';
-import { SegmentedButtons, Surface, Text, useTheme } from 'react-native-paper';
 
+import { AppSegmented, AppText } from '@/components/ui';
 import type { PageSize, PdfQuality } from '@/services/images';
 import { radius, spacing } from '@/theme/paperTheme';
 
@@ -25,43 +25,39 @@ interface Props {
 }
 
 export function PdfOptions({ quality, pageSize, disabled, onQualityChange, onPageSizeChange }: Props) {
-  const theme = useTheme();
   return (
-    <Surface
-      elevation={0}
-      style={[
-        styles.card,
-        { borderColor: theme.colors.outlineVariant, backgroundColor: theme.colors.surface },
-      ]}>
-      <Text variant="titleMedium">PDF quality</Text>
-      <SegmentedButtons
+    <View style={styles.card} className="border-border bg-surface">
+      <AppText variant="titleMedium">PDF quality</AppText>
+      <AppSegmented
         value={quality}
-        onValueChange={(v) => onQualityChange(v as PdfQuality)}
-        buttons={[
-          { value: 'small', label: 'Small', disabled, accessibilityLabel: 'Small PDF quality' },
-          { value: 'medium', label: 'Medium', disabled, accessibilityLabel: 'Medium PDF quality' },
-          { value: 'original', label: 'Original', disabled, accessibilityLabel: 'Original PDF quality' },
+        onChange={onQualityChange}
+        disabled={disabled}
+        options={[
+          { value: 'small', label: 'Small', accessibilityLabel: 'Small PDF quality' },
+          { value: 'medium', label: 'Medium', accessibilityLabel: 'Medium PDF quality' },
+          { value: 'original', label: 'Original', accessibilityLabel: 'Original PDF quality' },
         ]}
       />
-      <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+      <AppText variant="bodySmall" muted>
         {QUALITY_HELP[quality]}
-      </Text>
+      </AppText>
 
       <View style={styles.spacer} />
-      <Text variant="titleMedium">Page size</Text>
-      <SegmentedButtons
+      <AppText variant="titleMedium">Page size</AppText>
+      <AppSegmented
         value={pageSize}
-        onValueChange={(v) => onPageSizeChange(v as PageSize)}
-        buttons={[
-          { value: 'a4', label: 'A4', disabled, accessibilityLabel: 'A4 page size' },
-          { value: 'letter', label: 'Letter', disabled, accessibilityLabel: 'Letter page size' },
-          { value: 'fit', label: 'Fit', disabled, accessibilityLabel: 'Fit to image page size' },
+        onChange={onPageSizeChange}
+        disabled={disabled}
+        options={[
+          { value: 'a4', label: 'A4', accessibilityLabel: 'A4 page size' },
+          { value: 'letter', label: 'Letter', accessibilityLabel: 'Letter page size' },
+          { value: 'fit', label: 'Fit', accessibilityLabel: 'Fit to image page size' },
         ]}
       />
-      <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+      <AppText variant="bodySmall" muted>
         {SIZE_HELP[pageSize]}
-      </Text>
-    </Surface>
+      </AppText>
+    </View>
   );
 }
 

@@ -1,10 +1,11 @@
 import { StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
-import { IconButton, Surface, Text, useTheme } from 'react-native-paper';
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 
+import { AppIconButton, AppText } from '@/components/ui';
 import type { SessionPage } from '@/state/scanSession';
 import { radius, spacing } from '@/theme/paperTheme';
+
+const ERROR_RED = '#B3261E';
 
 interface Props {
   page: SessionPage;
@@ -18,7 +19,6 @@ interface Props {
 }
 
 export function PageCard({ page, index, count, busy, onMove, onRotate, onRetake, onDelete }: Props) {
-  const theme = useTheme();
   const pageNum = index + 1;
 
   const actions = [
@@ -56,19 +56,14 @@ export function PageCard({ page, index, count, busy, onMove, onRotate, onRetake,
       a11y: `Delete page ${pageNum} of ${count}`,
       disabled: busy || count === 1,
       onPress: () => onDelete(page.id),
-      color: theme.colors.error,
+      color: ERROR_RED,
     },
   ];
 
   return (
-    <Surface
-      elevation={1}
-      style={[
-        styles.card,
-        { borderColor: theme.colors.outlineVariant, backgroundColor: theme.colors.surface },
-      ]}>
+    <View style={styles.card} className="border-border bg-surface">
       <View style={styles.row}>
-        <View style={[styles.thumbCell, { backgroundColor: theme.colors.surfaceVariant }]}>
+        <View style={styles.thumbCell} className="bg-surface-secondary">
           <Image
             source={{ uri: page.thumbUri || page.uri }}
             style={[
@@ -82,45 +77,38 @@ export function PageCard({ page, index, count, busy, onMove, onRotate, onRetake,
           />
         </View>
         <View style={styles.labelCol}>
-          <Text variant="titleSmall">{`Page ${pageNum} of ${count}`}</Text>
+          <AppText variant="titleSmall">{`Page ${pageNum} of ${count}`}</AppText>
           {page.rotation !== 0 ? (
-            <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+            <AppText variant="bodySmall" muted>
               {`Rotated ${page.rotation}°`}
-            </Text>
+            </AppText>
           ) : null}
           {count === 1 ? (
-            <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+            <AppText variant="bodySmall" muted>
               Keep at least one page
-            </Text>
+            </AppText>
           ) : null}
         </View>
       </View>
-      <View style={[styles.actions, { borderTopColor: theme.colors.outlineVariant }]}>
+      <View style={styles.actions} className="border-border">
         {actions.map((a) => (
           <View key={a.label} style={styles.actionCol}>
-            <IconButton
+            <AppIconButton
               icon={a.icon}
               size={22}
               onPress={a.onPress}
               disabled={a.disabled}
-              iconColor={a.color}
+              color={a.color}
               accessibilityLabel={a.a11y}
-              accessibilityRole="button"
-              style={styles.actionBtn}
             />
-            <Text variant="labelSmall" style={a.color ? { color: a.color } : undefined}>
+            <AppText variant="labelSmall" style={a.color ? { color: a.color } : undefined}>
               {a.label}
-            </Text>
+            </AppText>
           </View>
         ))}
       </View>
-    </Surface>
+    </View>
   );
-}
-
-export function PageCardIcon({ name, size = 24 }: { name: string; size?: number }) {
-  const theme = useTheme();
-  return <MaterialCommunityIcons name={name as never} size={size} color={theme.colors.onSurfaceVariant} />;
 }
 
 const styles = StyleSheet.create({
@@ -166,8 +154,5 @@ const styles = StyleSheet.create({
     minWidth: 56,
     minHeight: 52,
     alignItems: 'center',
-  },
-  actionBtn: {
-    margin: 0,
   },
 });

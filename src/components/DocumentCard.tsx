@@ -1,9 +1,9 @@
 import { memo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
-import { Card, Divider, IconButton, Menu, Text, useTheme } from 'react-native-paper';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 
+import { AppCard, AppCardBody, AppIconButton, AppMenu, AppText } from '@/components/ui';
 import type { DocumentSummary } from '@/services/documents';
 import { radius, spacing } from '@/theme/paperTheme';
 
@@ -30,120 +30,76 @@ export const DocumentCard = memo(function DocumentCard({
   onRename,
   onDelete,
 }: Props) {
-  const theme = useTheme();
   const [menuOpen, setMenuOpen] = useState(false);
   const meta = `${formatDate(doc.createdAt)} • ${doc.pageCount} page${doc.pageCount === 1 ? '' : 's'}`;
 
   return (
-    <Card
-      mode="outlined"
-      style={[styles.card, { borderColor: theme.colors.outlineVariant }]}
+    <AppCard
       onPress={() => onOpen(doc)}
-      accessibilityRole="button"
       accessibilityLabel={`Open ${doc.name}, ${doc.pageCount} pages, scanned ${formatDate(doc.createdAt)}`}
       accessibilityHint="Opens the document">
-      <Card.Content style={styles.content}>
+      <AppCardBody>
         {doc.thumbnailUri ? (
           <Image
             source={{ uri: doc.thumbnailUri }}
-            style={[styles.thumb, { backgroundColor: theme.colors.surfaceVariant }]}
+            style={styles.thumb}
             contentFit="cover"
             cachePolicy="memory-disk"
             accessibilityLabel=""
           />
         ) : (
-          <View style={[styles.thumb, styles.thumbPlaceholder, { backgroundColor: theme.colors.surfaceVariant }]}>
-            <MaterialCommunityIcons name="file-pdf-box" size={24} color={theme.colors.onSurfaceVariant} />
+          <View style={styles.thumbPlaceholder}>
+            <MaterialCommunityIcons name="file-pdf-box" size={24} color="#46554F" />
           </View>
         )}
         <View style={styles.textCol}>
-          <Text variant="titleMedium" numberOfLines={1} ellipsizeMode="tail">
+          <AppText variant="titleMedium" numberOfLines={1} ellipsizeMode="tail">
             {doc.name}
-          </Text>
-          <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+          </AppText>
+          <AppText variant="bodySmall" muted>
             {meta}
-          </Text>
+          </AppText>
         </View>
-        <Menu
-          visible={menuOpen}
-          onDismiss={() => setMenuOpen(false)}
-          anchor={
-            <IconButton
+        <AppMenu
+          open={menuOpen}
+          onOpenChange={setMenuOpen}
+          trigger={
+            <AppIconButton
               icon="dots-vertical"
-              size={24}
               accessibilityLabel={`More actions for ${doc.name}`}
               accessibilityState={{ expanded: menuOpen }}
               onPress={() => setMenuOpen(true)}
-              style={styles.menuButton}
             />
           }
-          anchorPosition="bottom"
-          contentStyle={{ minWidth: 200 }}
-        >
-          <Menu.Item
-            leadingIcon="folder-open-outline"
-            title="Open"
-            onPress={() => {
-              setMenuOpen(false);
-              onOpen(doc);
-            }}
-          />
-          <Menu.Item
-            leadingIcon="share-variant"
-            title="Share"
-            onPress={() => {
-              setMenuOpen(false);
-              onShare(doc);
-            }}
-          />
-          <Menu.Item
-            leadingIcon="pencil-outline"
-            title="Rename"
-            onPress={() => {
-              setMenuOpen(false);
-              onRename(doc);
-            }}
-          />
-          <Divider />
-          <Menu.Item
-            leadingIcon="trash-can-outline"
-            title="Delete"
-            titleStyle={{ color: theme.colors.error }}
-            onPress={() => {
-              setMenuOpen(false);
-              onDelete(doc);
-            }}
-          />
-        </Menu>
-      </Card.Content>
-    </Card>
+          items={[
+            { icon: 'folder-open-outline', title: 'Open', onPress: () => onOpen(doc) },
+            { icon: 'share-variant', title: 'Share', onPress: () => onShare(doc) },
+            { icon: 'pencil-outline', title: 'Rename', onPress: () => onRename(doc) },
+            { icon: 'trash-can-outline', title: 'Delete', danger: true, onPress: () => onDelete(doc) },
+          ]}
+        />
+      </AppCardBody>
+    </AppCard>
   );
 });
 
 const styles = StyleSheet.create({
-  card: {
-    borderRadius: radius.md,
-  },
-  content: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    padding: spacing.md,
-  },
   thumb: {
     width: 56,
     height: 72,
     borderRadius: radius.sm,
+    backgroundColor: '#E9E4D8',
   },
   thumbPlaceholder: {
+    width: 56,
+    height: 72,
+    borderRadius: radius.sm,
+    backgroundColor: '#E9E4D8',
     alignItems: 'center',
     justifyContent: 'center',
   },
   textCol: {
     flex: 1,
     gap: spacing.xxs,
-  },
-  menuButton: {
-    marginRight: -spacing.sm,
   },
 });

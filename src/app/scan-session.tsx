@@ -1,24 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, FlatList, KeyboardAvoidingView, StyleSheet, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
-import {
-  ActivityIndicator,
-  Appbar,
-  Button,
-  Dialog,
-  Portal,
-  ProgressBar,
-  Snackbar,
-  Surface,
-  Text,
-  TextInput,
-  useTheme,
-} from 'react-native-paper';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PageCard } from '@/components/PageCard';
 import { PdfOptions } from '@/components/PdfOptions';
+import {
+  AppButton,
+  AppDialog,
+  AppHeader,
+  AppProgressBar,
+  AppSpinner,
+  AppText,
+  AppTextField,
+  DialogActions,
+  useAppToast,
+} from '@/components/ui';
 import { saveDocument } from '@/services/documents';
 import { pickGalleryImages } from '@/services/gallery';
 import { makeThumbnail } from '@/services/images';
@@ -26,17 +24,21 @@ import { recognizePage } from '@/services/ocr';
 import { resolveScanPdf } from '@/services/pdf';
 import { scanDocument, ScannerUnavailableError } from '@/services/scanner';
 import { suggestNameFromText } from '@/services/suggestedName';
-import { newSessionPage, scanSessionActions, useScanSession, type SessionPage } from '@/state/scanSession';
-import { radius, spacing } from '@/theme/paperTheme';
+import {
+  newSessionPage,
+  scanSessionActions,
+  useScanSession,
+  type SessionPage,
+} from '@/state/scanSession';
+import { spacing } from '@/theme/paperTheme';
 
 export default function ScanSessionScreen() {
-  const theme = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const showToast = useAppToast();
   const session = useScanSession();
   const [error, setError] = useState<string | null>(null);
   const [discardOpen, setDiscardOpen] = useState(false);
-  const [undoPage, setUndoPage] = useState<{ page: SessionPage; index: number } | null>(null);
   const savingRef = useRef(false);
   const nameTouchedRef = useRef(false);
   const ocrRunningRef = useRef(false);
@@ -112,7 +114,11 @@ export default function ScanSessionScreen() {
       scanSessionActions.appendPages(pages);
     } catch (e) {
       setError(
-        e instanceof ScannerUnavailableError ? e.message : e instanceof Error ? e.message : 'Scanning failed.',
+        e instanceof ScannerUnavailableError
+          ? e.message
+          : e instanceof Error
+            ? e.message
+            : 'Scanning failed.',
       );
     } finally {
       scanSessionActions.setStatus('editing');
@@ -156,7 +162,13 @@ export default function ScanSessionScreen() {
     const index = session.pages.findIndex((p) => p.id === id);
     const removed = scanSessionActions.removePage(id);
     if (removed && index >= 0) {
-      setUndoPage({ page: removed, index });
+      showToast('Page deleted', {
+        actionLabel: 'Undo',
+        duration: 6000,
+        onActionPress: () => {
+          scanSessionActions.insertPageAt(index, removed);
+        },
+      });
     }
   };
 
@@ -167,18 +179,14 @@ export default function ScanSessionScreen() {
     scanSessionActions.setStatus('saving', 'Creating PDF…');
     setError(null);
     try {
-      const pdfUri = await resolveScanPdf(
-        session.pages.map((p) => p.uri),
-        session.scannerPdfUri,
-        {
-          quality: session.quality,
-          pageSize: session.pageSize,
-          rotations: session.pages.map((p) => p.rotation),
-          edited: session.edited,
-          onProgress: (current, total) =>
-            scanSessionActions.setProgress(`Creating PDF — page ${current} of ${total}`),
-        },
-      );
+      const pdfUri = await resolveScanPdf(session.pages.map((p) => p.uri), session.scannerPdfUri, {
+        quality: session.quality,
+        pageSize: session.pageSize,
+        rotations: session.pages.map((p) => p.rotation),
+        edited: session.edited,
+        onProgress: (current, total) =>
+          scanSessionActions.setProgress(`Creating PDF — page ${current} of ${total}`),
+      });
       scanSessionActions.setProgress('Saving…');
       const id = await saveDocument({
         name: session.name,
@@ -194,51 +202,42 @@ export default function ScanSessionScreen() {
       savingRef.current = false;
       scanSessionActions.setStatus('editing');
       setError(e instanceof Error ? e.message : 'Could not save this document.');
+      showToast(e instanceof Error ? e.message : 'Could not save this document.');
     }
   };
 
   const nameValid = session.name.trim().length > 0;
 
   return (
-    <View style={[styles.root, { backgroundColor: theme.colors.background }]}>
-      <Appbar.Header style={{ backgroundColor: theme.colors.surface }}>
-        <Appbar.BackAction onPress={handleBack} accessibilityLabel="Back" disabled={session.status === 'saving'} />
-        <Appbar.Content title="Review pages" />
-      </Appbar.Header>
-      {busy ? <ProgressBar indeterminate color={theme.colors.primary} /> : null}
+    <View style={styles.root} className="bg-background">
+      <AppHeader title="Review pages" onBack={handleBack} backDisabled={session.status === 'saving'} />
+      {busy ? <AppProgressBar /> : null}
 
       <KeyboardAvoidingView behavior="padding" style={styles.flex}>
         <View style={styles.headerBlock}>
-          <Text variant="titleMedium">
+          <AppText variant="titleMedium">
             {`${session.pages.length} page${session.pages.length === 1 ? '' : 's'}`}
-          </Text>
-          <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+          </AppText>
+          <AppText variant="bodySmall" muted>
             Reorder, rotate or remove pages before saving.
-          </Text>
+          </AppText>
         </View>
 
-        <TextInput
-          mode="outlined"
-          label="Document name"
-          placeholder="e.g. Receipt — December"
-          value={session.name}
-          onChangeText={(v) => {
-            nameTouchedRef.current = true;
-            scanSessionActions.setName(v);
-          }}
-          maxLength={80}
-          error={!nameValid}
-          disabled={session.status === 'saving'}
-          accessibilityLabel="Document name"
-          style={styles.nameField}
-          returnKeyType="done"
-          blurOnSubmit
-        />
-        {!nameValid ? (
-          <Text variant="bodySmall" style={[styles.nameHint, { color: theme.colors.error }]}>
-            Enter a name for this document.
-          </Text>
-        ) : null}
+        <View style={styles.nameField}>
+          <AppTextField
+            label="Document name"
+            value={session.name}
+            onChangeText={(v) => {
+              nameTouchedRef.current = true;
+              scanSessionActions.setName(v);
+            }}
+            placeholder="e.g. Receipt — December"
+            maxLength={80}
+            disabled={session.status === 'saving'}
+            errorText={nameValid ? null : 'Enter a name for this document.'}
+            accessibilityLabel="Document name"
+          />
+        </View>
 
         <FlatList
           data={session.pages}
@@ -249,38 +248,30 @@ export default function ScanSessionScreen() {
           contentContainerStyle={styles.listContent}
           ListEmptyComponent={
             <View style={styles.emptyBox}>
-              <MaterialCommunityIcons name="file-outline" size={48} color={theme.colors.onSurfaceVariant} />
-              <Text variant="titleMedium">No pages yet</Text>
-              <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
+              <MaterialCommunityIcons name="file-outline" size={48} color="#46554F" />
+              <AppText variant="titleMedium">No pages yet</AppText>
+              <AppText variant="bodyMedium" muted>
                 Add a page to create a PDF.
-              </Text>
+              </AppText>
             </View>
           }
           ListFooterComponent={
             <View style={styles.footerExtra}>
               <View style={styles.addRow}>
-                <Button
-                  mode="outlined"
-                  icon="plus"
-                  onPress={appendFromScanner}
-                  disabled={busy}
-                  contentStyle={styles.rowButtonContent}
-                  style={styles.rowButton}>
-                  Add pages
-                </Button>
-                <Button
-                  mode="outlined"
-                  icon="image-multiple"
-                  onPress={appendFromGallery}
-                  disabled={busy}
-                  contentStyle={styles.rowButtonContent}
-                  style={styles.rowButton}>
-                  Import images
-                </Button>
+                <View style={styles.rowButton}>
+                  <AppButton variant="outlined" icon="plus" onPress={appendFromScanner} disabled={busy}>
+                    Add pages
+                  </AppButton>
+                </View>
+                <View style={styles.rowButton}>
+                  <AppButton variant="outlined" icon="image-multiple" onPress={appendFromGallery} disabled={busy}>
+                    Import images
+                  </AppButton>
+                </View>
               </View>
-              <Text variant="bodySmall" style={[styles.importHint, { color: theme.colors.onSurfaceVariant }]}>
+              <AppText variant="bodySmall" muted>
                 Imported photos are used as-is, without edge detection.
-              </Text>
+              </AppText>
               <PdfOptions
                 quality={session.quality}
                 pageSize={session.pageSize}
@@ -304,93 +295,55 @@ export default function ScanSessionScreen() {
           )}
         />
 
-        {session.announcement ? (
-          <Text accessibilityLiveRegion="polite" style={styles.liveRegion}>
-            {session.announcement}
-          </Text>
-        ) : null}
-
-        <Surface
-          elevation={3}
-          style={[
-            styles.saveBar,
-            {
-              backgroundColor: theme.colors.surface,
-              borderTopColor: theme.colors.outlineVariant,
-              paddingBottom: spacing.md + insets.bottom,
-            },
-          ]}>
-          <Text
-            variant="bodySmall"
-            style={[styles.statusLine, { color: theme.colors.onSurfaceVariant }]}
-            accessibilityLiveRegion={error ? 'assertive' : 'polite'}>
+        <View style={[styles.saveBar, { paddingBottom: spacing.md + insets.bottom }]} className="border-border bg-surface">
+          <AppText variant="bodySmall" muted style={styles.statusLine} accessibilityLiveRegion={error ? 'assertive' : 'polite'}>
             {error ?? session.progressLabel ?? (!nameValid ? 'Enter a name to save.' : '')}
-          </Text>
-          <Button
-            mode="contained"
+          </AppText>
+          <AppButton
+            variant="contained"
             icon="content-save"
             onPress={onSave}
             disabled={busy || session.pages.length === 0 || !nameValid}
             loading={session.status === 'saving'}
-            contentStyle={styles.saveContent}
-            accessibilityLabel={session.status === 'saving' ? `Saving PDF, ${session.progressLabel ?? ''}` : 'Save PDF'}>
+            accessibilityLabel={session.status === 'saving' ? `Saving PDF, ${session.progressLabel ?? ''}` : 'Save PDF'}
+            className="w-full">
             {error ? 'Try again' : 'Save PDF'}
-          </Button>
+          </AppButton>
           {session.status === 'ocr' ? (
             <View style={styles.ocrRow}>
-              <ActivityIndicator size="small" color={theme.colors.primary} />
-              <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+              <AppSpinner size="small" />
+              <AppText variant="bodySmall" muted>
                 Reading text…
-              </Text>
+              </AppText>
             </View>
           ) : null}
-        </Surface>
+        </View>
       </KeyboardAvoidingView>
 
-      <Portal>
-        <Dialog visible={discardOpen} onDismiss={() => setDiscardOpen(false)}>
-          <Dialog.Title>Discard this scan?</Dialog.Title>
-          <Dialog.Content>
-            <Text variant="bodyMedium">Your pages have not been saved yet. Discarding will lose them.</Text>
-          </Dialog.Content>
-          <Dialog.Actions>
-            <Button onPress={() => setDiscardOpen(false)}>Keep editing</Button>
-            <Button
-              textColor={theme.colors.error}
-              onPress={() => {
-                setDiscardOpen(false);
-                scanSessionActions.clear();
-                router.back();
-              }}>
-              Discard
-            </Button>
-          </Dialog.Actions>
-        </Dialog>
-      </Portal>
+      <AppDialog
+        visible={discardOpen}
+        title="Discard this scan?"
+        description="Your pages have not been saved yet. Discarding will lose them."
+        onDismiss={() => setDiscardOpen(false)}>
+        <DialogActions>
+          <AppButton variant="text" onPress={() => setDiscardOpen(false)}>
+            Keep editing
+          </AppButton>
+          <AppButton
+            variant="text"
+            onPress={() => {
+              setDiscardOpen(false);
+              scanSessionActions.clear();
+              router.back();
+            }}>
+            Discard
+          </AppButton>
+        </DialogActions>
+      </AppDialog>
 
-      <Snackbar
-        visible={undoPage !== null}
-        onDismiss={() => setUndoPage(null)}
-        duration={6000}
-        action={{
-          label: 'Undo',
-          onPress: () => {
-            if (undoPage) {
-              scanSessionActions.insertPageAt(undoPage.index, undoPage.page);
-              setUndoPage(null);
-            }
-          },
-        }}>
-        Page deleted
-      </Snackbar>
-      <Snackbar visible={error !== null} onDismiss={() => setError(null)} duration={6000}>
-        {error}
-      </Snackbar>
-
-      {/* Hidden live region for screen-reader announcements */}
-      <Text accessibilityLiveRegion="polite" style={styles.srOnly}>
+      <AppText accessibilityLiveRegion="polite" style={styles.srOnly}>
         {session.announcement}
-      </Text>
+      </AppText>
     </View>
   );
 }
@@ -411,10 +364,6 @@ const styles = StyleSheet.create({
     marginHorizontal: spacing.lg,
     marginTop: spacing.md,
   },
-  nameHint: {
-    marginHorizontal: spacing.lg,
-    marginTop: spacing.xs,
-  },
   listContent: {
     padding: spacing.lg,
     paddingTop: spacing.sm,
@@ -434,12 +383,6 @@ const styles = StyleSheet.create({
   rowButton: {
     flex: 1,
   },
-  rowButtonContent: {
-    height: 52,
-  },
-  importHint: {
-    marginBottom: spacing.xs,
-  },
   saveBar: {
     borderTopWidth: 1,
     paddingHorizontal: spacing.lg,
@@ -450,28 +393,16 @@ const styles = StyleSheet.create({
     minHeight: 18,
     textAlign: 'center',
   },
-  saveContent: {
-    height: 56,
-  },
   ocrRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.sm,
   },
-  liveRegion: {
-    position: 'absolute',
-    opacity: 0,
-    width: 1,
-    height: 1,
-  },
   srOnly: {
     position: 'absolute',
     opacity: 0,
     width: 1,
     height: 1,
-  },
-  _radiusUnused: {
-    borderRadius: radius.md,
   },
 });

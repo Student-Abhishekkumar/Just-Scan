@@ -1,0 +1,47 @@
+@import 'tailwindcss';
+@import 'uniwind';
+
+@import 'heroui-native/styles';
+
+/* Path to the heroui-native lib inside node_modules relative to global.css */
+@source '../node_modules/heroui-native/lib';
+
+/* Just Scan brand overrides ("Ink & Paper") on top of HeroUI defaults */
+@layer theme {
+  :root {
+    @variant light {
+      --background: #f7f5f0;
+      --foreground: #1c2b26;
+      --surface: #fffefa;
+      --surface-secondary: #e9e4d8;
+      --surface-tertiary: #efeadf;
+      --muted: #46554f;
+      --accent: #0c5b45;
+      --accent-foreground: #ffffff;
+      --border: #d8d2c4;
+      --separator: #d8d2c4;
+      --field-background: #fffefa;
+      --field-foreground: #1c2b26;
+      --field-placeholder: #46554f;
+      --danger: #b3261e;
+      --danger-foreground: #ffffff;
+    }
+    @variant dark {
+      --background: #101613;
+      --foreground: #e4eae6;
+      --surface: #171f1b;
+      --surface-secondary: #252e28;
+      --surface-tertiary: #2a352e;
+      --muted: #a8b8b0;
+      --accent: #8ed4b8;
+      --accent-foreground: #063327;
+      --border: #3a463f;
+      --separator: #3a463f;
+      --field-background: #171f1b;
+      --field-foreground: #e4eae6;
+      --field-placeholder: #a8b8b0;
+      --danger: #ffb4ab;
+      --danger-foreground: #690005;
+    }
+  }
+}

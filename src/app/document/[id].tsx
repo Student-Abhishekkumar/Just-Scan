@@ -1,23 +1,20 @@
 import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import {
-  ActivityIndicator,
-  Appbar,
-  Button,
-  Divider,
-  IconButton,
-  Menu,
-  Snackbar,
-  Surface,
-  Text,
-  useTheme,
-} from 'react-native-paper';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DeleteDialog, RenameDialog } from '@/components/ConfirmDialogs';
 import { PdfViewer } from '@/components/document/PdfViewer';
+import {
+  AppButton,
+  AppHeader,
+  AppIconButton,
+  AppMenu,
+  AppSpinner,
+  AppText,
+  useAppToast,
+} from '@/components/ui';
 import {
   deleteDocument,
   getDocument,
@@ -44,9 +41,9 @@ function formatSize(bytes: number): string {
 }
 
 export default function DocumentScreen() {
-  const theme = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const showToast = useAppToast();
   const { id } = useLocalSearchParams<{ id: string }>();
 
   const [doc, setDoc] = useState<DocumentDetail | null>(null);
@@ -58,7 +55,6 @@ export default function DocumentScreen() {
   const [renameOpen, setRenameOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
-  const [snackbar, setSnackbar] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -101,7 +97,7 @@ export default function DocumentScreen() {
     try {
       await sharePdf(doc.pdfUri, `Share ${doc.name}`);
     } catch (e) {
-      setSnackbar(e instanceof Error ? e.message : "Couldn't share this PDF.");
+      showToast(e instanceof Error ? e.message : "Couldn't share this PDF.");
     } finally {
       setBusyAction(null);
     }
@@ -111,14 +107,14 @@ export default function DocumentScreen() {
     if (!doc || busy || !isReady) return;
     const page = doc.pages[currentPage - 1];
     if (!page) {
-      setSnackbar("This page image isn't available for export.");
+      showToast("This page image isn't available for export.");
       return;
     }
     setBusyAction('export');
     try {
       await shareImage(page.uri, `Page ${currentPage} image`);
     } catch (e) {
-      setSnackbar(e instanceof Error ? e.message : "Couldn't export this page as an image.");
+      showToast(e instanceof Error ? e.message : "Couldn't export this page as an image.");
     } finally {
       setBusyAction(null);
     }
@@ -130,10 +126,10 @@ export default function DocumentScreen() {
     try {
       await renameDocument(doc.id, name);
       setRenameOpen(false);
-      setSnackbar('Document renamed');
+      showToast('Document renamed');
       await load();
     } catch (e) {
-      setSnackbar(e instanceof Error ? e.message : "Couldn't rename this document.");
+      showToast(e instanceof Error ? e.message : "Couldn't rename this document.");
     } finally {
       setBusyAction(null);
     }
@@ -147,7 +143,7 @@ export default function DocumentScreen() {
       setDeleteOpen(false);
       router.back();
     } catch {
-      setSnackbar("Couldn't delete this document. Please try again.");
+      showToast("Couldn't delete this document. Please try again.");
     } finally {
       setBusyAction(null);
     }
@@ -155,36 +151,23 @@ export default function DocumentScreen() {
 
   const subtitle = doc
     ? `${formatDate(doc.createdAt)} · ${doc.pageCount} page${doc.pageCount === 1 ? '' : 's'} · ${formatSize(doc.sizeBytes)}`
-    : '';
-
-  const showBottomBar = isReady;
+    : undefined;
 
   return (
-    <View style={[styles.root, { backgroundColor: theme.colors.background }]}>
-      <Appbar.Header style={{ backgroundColor: theme.colors.surface, elevation: 2 }}>
-        <Appbar.BackAction onPress={() => router.back()} accessibilityLabel="Back" />
-        <View style={styles.titleCol}>
-          <Text variant="titleMedium" numberOfLines={1} ellipsizeMode="tail">
-            {doc?.name ?? 'Document'}
-          </Text>
-          {doc ? (
-            <Text variant="bodySmall" numberOfLines={1} style={{ color: theme.colors.onSurfaceVariant }}>
-              {subtitle}
-            </Text>
-          ) : null}
-        </View>
-        <Appbar.Action
+    <View style={styles.root} className="bg-background">
+      <AppHeader title={doc?.name ?? 'Document'} subtitle={subtitle} onBack={() => router.back()}>
+        <AppIconButton
           icon="share-variant"
           accessibilityLabel="Share PDF"
           onPress={onShare}
           disabled={!isReady || busy}
           loading={busyAction === 'share'}
         />
-        <Menu
-          visible={menuOpen}
-          onDismiss={() => setMenuOpen(false)}
-          anchor={
-            <IconButton
+        <AppMenu
+          open={menuOpen}
+          onOpenChange={setMenuOpen}
+          trigger={
+            <AppIconButton
               icon="dots-vertical"
               accessibilityLabel="More actions"
               accessibilityState={{ expanded: menuOpen }}
@@ -192,85 +175,60 @@ export default function DocumentScreen() {
               onPress={() => setMenuOpen(true)}
             />
           }
-          anchorPosition="bottom"
-          contentStyle={{ minWidth: 220 }}>
-          <Menu.Item
-            leadingIcon="pencil-outline"
-            title="Rename"
-            disabled={!isReady}
-            onPress={() => {
-              setMenuOpen(false);
-              setRenameOpen(true);
-            }}
-          />
-          <Menu.Item
-            leadingIcon="file-document-edit-outline"
-            title="Edit pages"
-            disabled={!isReady || (doc?.pages.length ?? 0) === 0}
-            onPress={() => {
-              setMenuOpen(false);
-              router.push(`/document/${doc?.id}/edit`);
-            }}
-          />
-          <Divider />
-          <Menu.Item
-            leadingIcon="delete"
-            title="Delete"
-            titleStyle={{ color: theme.colors.error }}
-            disabled={loadState === 'loading' || loadState === 'notfound'}
-            onPress={() => {
-              setMenuOpen(false);
-              setDeleteOpen(true);
-            }}
-          />
-        </Menu>
-      </Appbar.Header>
+          items={[
+            { icon: 'pencil-outline', title: 'Rename', disabled: !isReady, onPress: () => setRenameOpen(true) },
+            {
+              icon: 'file-document-edit-outline',
+              title: 'Edit pages',
+              disabled: !isReady || (doc?.pages.length ?? 0) === 0,
+              onPress: () => router.push(`/document/${doc?.id}/edit`),
+            },
+            {
+              icon: 'delete',
+              title: 'Delete',
+              danger: true,
+              disabled: loadState === 'loading' || loadState === 'notfound',
+              onPress: () => setDeleteOpen(true),
+            },
+          ]}
+        />
+      </AppHeader>
 
-      <View style={styles.viewerArea} accessibilityLabel={doc ? `${doc.name}, PDF, page ${currentPage} of ${totalPages}` : undefined}>
+      <View
+        style={styles.viewerArea}
+        accessibilityLabel={doc ? `${doc.name}, PDF, page ${currentPage} of ${totalPages}` : undefined}>
         {loadState === 'loading' ? (
-          <StateView
-            icon="file-pdf-box"
-            title="Opening document…"
-            body={<ActivityIndicator size="large" color={theme.colors.primary} />}
-          />
+          <StateView icon="file-pdf-box" title="Opening document…">
+            <AppSpinner size="large" />
+          </StateView>
         ) : loadState === 'missing' || loadState === 'corrupt' ? (
           <StateView
             icon={loadState === 'missing' ? 'file-pdf-box-remove' : 'alert-circle-outline'}
             title="Couldn't open this document"
-            body={loadState === 'missing' ? 'The PDF file is missing. It may have been deleted or the device storage changed.' : "This PDF appears to be damaged and can't be displayed."}
-            actions={
-              <>
-                <Button mode="contained" icon="refresh" onPress={retry}>
-                  Try again
-                </Button>
-                <Button mode="outlined" onPress={() => router.back()}>
-                  Go back
-                </Button>
-              </>
-            }
-          />
+            body={
+              loadState === 'missing'
+                ? 'The PDF file is missing. It may have been deleted or the device storage changed.'
+                : "This PDF appears to be damaged and can't be displayed."
+            }>
+            <AppButton variant="contained" icon="refresh" onPress={retry}>
+              Try again
+            </AppButton>
+            <AppButton variant="outlined" onPress={() => router.back()}>
+              Go back
+            </AppButton>
+          </StateView>
         ) : loadState === 'empty' ? (
-          <StateView
-            icon="file-outline"
-            title="No pages in this document"
-            body="This document has no pages to show."
-            actions={
-              <Button mode="outlined" onPress={() => router.back()}>
-                Go back
-              </Button>
-            }
-          />
+          <StateView icon="file-outline" title="No pages in this document" body="This document has no pages to show.">
+            <AppButton variant="outlined" onPress={() => router.back()}>
+              Go back
+            </AppButton>
+          </StateView>
         ) : loadState === 'notfound' ? (
-          <StateView
-            icon="file-search-outline"
-            title="Document not found"
-            body="It may have been deleted."
-            actions={
-              <Button mode="outlined" onPress={() => router.replace('/')}>
-                Go back
-              </Button>
-            }
-          />
+          <StateView icon="file-search-outline" title="Document not found" body="It may have been deleted.">
+            <AppButton variant="outlined" onPress={() => router.replace('/')}>
+              Go back
+            </AppButton>
+          </StateView>
         ) : isReady && doc ? (
           <PdfViewer
             pdfUri={doc.pdfUri}
@@ -288,29 +246,27 @@ export default function DocumentScreen() {
         ) : null}
       </View>
 
-      {showBottomBar ? (
-        <Surface
-          elevation={4}
-          style={[
-            styles.bottomBar,
-            { backgroundColor: theme.colors.surface, paddingBottom: spacing.sm + insets.bottom },
-          ]}>
+      {isReady ? (
+        <View
+          style={[styles.bottomBar, { paddingBottom: spacing.sm + insets.bottom }]}
+          className="border-border bg-surface">
           <View style={styles.pagePill} accessibilityLabel={`Page ${currentPage} of ${totalPages}`} accessibilityLiveRegion="polite">
-            <Text variant="labelMedium" style={styles.pagePillText}>
+            <AppText variant="labelMedium" style={styles.pagePillText}>
               {`Page ${currentPage} of ${totalPages}`}
-            </Text>
+            </AppText>
           </View>
-          <Button
-            mode="outlined"
-            icon="image-export"
-            onPress={onExportPage}
-            disabled={busy}
-            loading={busyAction === 'export'}
-            accessibilityLabel={`Export page ${currentPage} as image`}
-            style={styles.exportBtn}>
-            Export page
-          </Button>
-        </Surface>
+          <View style={styles.exportBtn}>
+            <AppButton
+              variant="outlined"
+              icon="image-export"
+              onPress={onExportPage}
+              disabled={busy}
+              loading={busyAction === 'export'}
+              accessibilityLabel={`Export page ${currentPage} as image`}>
+              Export page
+            </AppButton>
+          </View>
+        </View>
       ) : null}
 
       <RenameDialog
@@ -329,9 +285,6 @@ export default function DocumentScreen() {
         onDismiss={() => setDeleteOpen(false)}
         onConfirm={onDelete}
       />
-      <Snackbar visible={snackbar !== null} onDismiss={() => setSnackbar(null)} duration={6000} style={showBottomBar ? { marginBottom: 76 } : undefined}>
-        {snackbar}
-      </Snackbar>
     </View>
   );
 }
@@ -340,52 +293,36 @@ function StateView({
   icon,
   title,
   body,
-  actions,
+  children,
 }: {
   icon: string;
   title: string;
-  body: React.ReactNode;
-  actions?: React.ReactNode;
+  body?: string;
+  children?: React.ReactNode;
 }) {
-  const theme = useTheme();
   return (
     <View style={styles.stateBox}>
       <MaterialCommunityIcons
         name={icon as never}
         size={64}
-        color={loadStateIconColor(icon, theme)}
+        color={icon === 'alert-circle-outline' ? '#FFB4AB' : '#A8B8B0'}
       />
-      <Text variant="titleLarge" style={styles.stateTitle}>
+      <AppText variant="titleLarge" style={styles.stateTitle}>
         {title}
-      </Text>
-      {typeof body === 'string' ? (
-        <Text variant="bodyMedium" style={[styles.stateBody, { color: theme.colors.onSurfaceVariant }]}>
+      </AppText>
+      {body ? (
+        <AppText variant="bodyMedium" muted style={styles.stateBody}>
           {body}
-        </Text>
-      ) : (
-        body
-      )}
-      {actions ? <View style={styles.stateActions}>{actions}</View> : null}
+        </AppText>
+      ) : null}
+      {children ? <View style={styles.stateActions}>{children}</View> : null}
     </View>
   );
-}
-
-function loadStateIconColor(
-  icon: string,
-  theme: { colors: { error: string; onSurfaceVariant: string } },
-): string {
-  if (icon === 'alert-circle-outline') return theme.colors.error;
-  return theme.colors.onSurfaceVariant;
 }
 
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-  },
-  titleCol: {
-    flex: 1,
-    justifyContent: 'center',
-    marginLeft: spacing.xs,
   },
   viewerArea: {
     flex: 1,
@@ -397,6 +334,7 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     paddingHorizontal: spacing.md,
     paddingTop: spacing.sm,
+    borderTopWidth: 1,
   },
   pagePill: {
     backgroundColor: 'rgba(0,0,0,0.72)',

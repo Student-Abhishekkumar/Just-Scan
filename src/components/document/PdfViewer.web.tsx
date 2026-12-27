@@ -1,5 +1,4 @@
-import { View } from 'react-native';
-import { Text } from 'react-native-paper';
+import { Text, View } from 'react-native';
 
 /**
  * Web stub: react-native-pdf is native-only (Android/iOS) and its

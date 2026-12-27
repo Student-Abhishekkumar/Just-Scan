@@ -1,20 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import {
-  ActivityIndicator,
-  Appbar,
-  Button,
-  ProgressBar,
-  Snackbar,
-  Surface,
-  Text,
-  useTheme,
-} from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as Crypto from 'expo-crypto';
 
 import { PageCard } from '@/components/PageCard';
 import { PdfOptions } from '@/components/PdfOptions';
+import {
+  AppButton,
+  AppHeader,
+  AppProgressBar,
+  AppSpinner,
+  AppText,
+  useAppToast,
+} from '@/components/ui';
 import { getDocument, updateDocumentPages } from '@/services/documents';
 import { pickGalleryImages } from '@/services/gallery';
 import { makeThumbnail, type PageSize, type PdfQuality } from '@/services/images';
@@ -22,15 +21,14 @@ import { recognizePage } from '@/services/ocr';
 import { createPdfFromImages } from '@/services/pdf';
 import { scanDocument, ScannerUnavailableError } from '@/services/scanner';
 import type { SessionPage } from '@/state/scanSession';
-import * as Crypto from 'expo-crypto';
 import { spacing } from '@/theme/paperTheme';
 
 type Status = 'loading' | 'editing' | 'adding' | 'importing' | 'retaking' | 'saving' | 'ocr';
 
 export default function EditDocumentScreen() {
-  const theme = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const showToast = useAppToast();
   const { id } = useLocalSearchParams<{ id: string }>();
 
   const [name, setName] = useState('');
@@ -40,7 +38,6 @@ export default function EditDocumentScreen() {
   const [status, setStatus] = useState<Status>('loading');
   const [progress, setProgress] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [undoPage, setUndoPage] = useState<{ page: SessionPage; index: number } | null>(null);
   const [announcement, setAnnouncement] = useState('');
   const savingRef = useRef(false);
   const ocrRunningRef = useRef(false);
@@ -133,10 +130,20 @@ export default function EditDocumentScreen() {
       const removed = pages[index];
       if (!removed) return;
       setPages((prev) => prev.filter((p) => p.id !== pageId));
-      setUndoPage({ page: removed, index });
       setAnnouncement(`Page ${index + 1} deleted`);
+      showToast('Page deleted', {
+        actionLabel: 'Undo',
+        duration: 6000,
+        onActionPress: () => {
+          setPages((prev) => {
+            const next = [...prev];
+            next.splice(Math.min(index, next.length), 0, removed);
+            return next;
+          });
+        },
+      });
     },
-    [pages],
+    [pages, showToast],
   );
 
   const appendPages = useCallback(async (uris: string[]) => {
@@ -197,15 +204,12 @@ export default function EditDocumentScreen() {
     setProgress('Creating PDF…');
     setError(null);
     try {
-      const pdfUri = await createPdfFromImages(
-        pages.map((p) => p.uri),
-        {
-          quality,
-          pageSize,
-          rotations: pages.map((p) => p.rotation),
-          onProgress: (current, total) => setProgress(`Creating PDF — page ${current} of ${total}`),
-        },
-      );
+      const pdfUri = await createPdfFromImages(pages.map((p) => p.uri), {
+        quality,
+        pageSize,
+        rotations: pages.map((p) => p.rotation),
+        onProgress: (current, total) => setProgress(`Creating PDF — page ${current} of ${total}`),
+      });
       setProgress('Saving…');
       await updateDocumentPages(
         id,
@@ -220,28 +224,32 @@ export default function EditDocumentScreen() {
       savingRef.current = false;
       setStatus('editing');
       setProgress(null);
-      setError(e instanceof Error ? e.message : 'Could not save changes.');
+      const msg = e instanceof Error ? e.message : 'Could not save changes.';
+      setError(msg);
+      showToast(msg);
     }
   };
 
   if (status === 'loading') {
     return (
-      <View style={[styles.center, { backgroundColor: theme.colors.background }]}>
-        <ActivityIndicator size="large" color={theme.colors.primary} />
-        <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
+      <View style={styles.center} className="bg-background">
+        <AppSpinner size="large" />
+        <AppText variant="bodyMedium" muted>
           Loading pages…
-        </Text>
+        </AppText>
       </View>
     );
   }
 
   return (
-    <View style={[styles.root, { backgroundColor: theme.colors.background }]}>
-      <Appbar.Header style={{ backgroundColor: theme.colors.surface }}>
-        <Appbar.BackAction onPress={() => router.back()} accessibilityLabel="Back" disabled={status === 'saving'} />
-        <Appbar.Content title="Edit pages" subtitle={name} />
-      </Appbar.Header>
-      {busy ? <ProgressBar indeterminate color={theme.colors.primary} /> : null}
+    <View style={styles.root} className="bg-background">
+      <AppHeader
+        title="Edit pages"
+        subtitle={name}
+        onBack={() => router.back()}
+        backDisabled={status === 'saving'}
+      />
+      {busy ? <AppProgressBar /> : null}
 
       <FlatList
         data={pages}
@@ -251,24 +259,34 @@ export default function EditDocumentScreen() {
         removeClippedSubviews
         contentContainerStyle={styles.listContent}
         ListHeaderComponent={
-          <Text variant="bodySmall" style={[styles.hint, { color: theme.colors.onSurfaceVariant }]}>
+          <AppText variant="bodySmall" muted style={styles.hint}>
             Reorder, rotate or remove pages, then rebuild the PDF.
-          </Text>
+          </AppText>
         }
         ListFooterComponent={
           <View style={styles.footerExtra}>
             <View style={styles.addRow}>
-              <Button mode="outlined" icon="plus" onPress={onAddFromScanner} disabled={busy} contentStyle={styles.rowButtonContent} style={styles.rowButton}>
-                Add pages
-              </Button>
-              <Button mode="outlined" icon="image-multiple" onPress={onImport} disabled={busy} contentStyle={styles.rowButtonContent} style={styles.rowButton}>
-                Import images
-              </Button>
+              <View style={styles.rowButton}>
+                <AppButton variant="outlined" icon="plus" onPress={onAddFromScanner} disabled={busy}>
+                  Add pages
+                </AppButton>
+              </View>
+              <View style={styles.rowButton}>
+                <AppButton variant="outlined" icon="image-multiple" onPress={onImport} disabled={busy}>
+                  Import images
+                </AppButton>
+              </View>
             </View>
-            <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+            <AppText variant="bodySmall" muted>
               Imported photos are used as-is, without edge detection.
-            </Text>
-            <PdfOptions quality={quality} pageSize={pageSize} disabled={busy} onQualityChange={setQuality} onPageSizeChange={setPageSize} />
+            </AppText>
+            <PdfOptions
+              quality={quality}
+              pageSize={pageSize}
+              disabled={busy}
+              onQualityChange={setQuality}
+              onPageSizeChange={setPageSize}
+            />
           </View>
         }
         renderItem={({ item, index }) => (
@@ -285,60 +303,31 @@ export default function EditDocumentScreen() {
         )}
       />
 
-      <Text accessibilityLiveRegion="polite" style={styles.srOnly}>
+      <AppText accessibilityLiveRegion="polite" style={styles.srOnly}>
         {announcement}
-      </Text>
+      </AppText>
 
-      <Surface
-        elevation={3}
-        style={[
-          styles.saveBar,
-          {
-            backgroundColor: theme.colors.surface,
-            borderTopColor: theme.colors.outlineVariant,
-            paddingBottom: spacing.md + insets.bottom,
-          },
-        ]}>
-        <Text
+      <View
+        style={[styles.saveBar, { paddingBottom: spacing.md + insets.bottom }]}
+        className="border-border bg-surface">
+        <AppText
           variant="bodySmall"
-          style={[styles.statusLine, { color: error ? theme.colors.error : theme.colors.onSurfaceVariant }]}
+          muted={!error}
+          style={[styles.statusLine, error ? { color: '#B3261E' } : undefined]}
           accessibilityLiveRegion={error ? 'assertive' : 'polite'}>
           {error ?? progress ?? ''}
-        </Text>
-        <Button
-          mode="contained"
+        </AppText>
+        <AppButton
+          variant="contained"
           icon="content-save"
           onPress={onSave}
           disabled={busy || pages.length === 0}
           loading={status === 'saving'}
-          contentStyle={styles.saveContent}
-          accessibilityLabel="Rebuild PDF">
+          accessibilityLabel="Rebuild PDF"
+          className="w-full">
           {error ? 'Try again' : 'Rebuild PDF'}
-        </Button>
-      </Surface>
-
-      <Snackbar
-        visible={undoPage !== null}
-        onDismiss={() => setUndoPage(null)}
-        duration={6000}
-        action={{
-          label: 'Undo',
-          onPress: () => {
-            if (undoPage) {
-              setPages((prev) => {
-                const next = [...prev];
-                next.splice(Math.min(undoPage.index, next.length), 0, undoPage.page);
-                return next;
-              });
-              setUndoPage(null);
-            }
-          },
-        }}>
-        Page deleted
-      </Snackbar>
-      <Snackbar visible={error !== null} onDismiss={() => setError(null)} duration={6000}>
-        {error}
-      </Snackbar>
+        </AppButton>
+      </View>
     </View>
   );
 }
@@ -370,9 +359,6 @@ const styles = StyleSheet.create({
   rowButton: {
     flex: 1,
   },
-  rowButtonContent: {
-    height: 52,
-  },
   saveBar: {
     borderTopWidth: 1,
     paddingHorizontal: spacing.lg,
@@ -382,9 +368,6 @@ const styles = StyleSheet.create({
   statusLine: {
     minHeight: 18,
     textAlign: 'center',
-  },
-  saveContent: {
-    height: 56,
   },
   srOnly: {
     position: 'absolute',
