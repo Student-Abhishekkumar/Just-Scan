@@ -156,6 +156,25 @@ Use React Native Paper for version 1. It gives ready-made Material Design compon
 | react-native-pdf | Viewing saved PDFs |
 | expo-camera scanner (Expo docs) | `CameraView.scanDocumentAsync` options and result shape |
 
+### UI kit research (27 Dec 2026, 4 research agents, official sources)
+
+Hard rule applied: free only — no paid kits/subscriptions.
+
+| Kit | Verdict | Why |
+| --- | --- | --- |
+| Tamagui core (MIT) / Takeout | Reject for now | Core free, but Takeout Pro ~$499 paid and Takeout Free archived/backend-heavy; no FAB/Searchbar/Appbar/Chip; compiler beta; no Android/SDK 58 evidence. Revisit only if a web target becomes real |
+| gluestack-ui v5 free (MIT) | Pilot only, not wholesale | $0 core is complete enough, but its NativeWind v5 engine is still rc/preview (docs pin preview.4); no Searchbar/Segmented/Appbar; high rewrite effort |
+| NativeWindUI | Reject | Needed components (Card/Search/Segmented/TextField/menus) are paid ($99/qtr–$299); SDK 54repo, unverified on 58 |
+| Appetite UI | Partial candidate (free MIT base only) | Full kit $129 paid/reject; free base covers Button/TextInput only. Exact SDK 58/RN 0.88 match is its strength |
+| HeroUI Native Pro | Reject (paid $299/$399) | Violates free rule; Pro components licence-gated |
+| HeroUI Native free core (Apache-2.0) | **Best migration candidate if migrating** | Explicit Expo SDK 58/RN 0.88 support, actively maintained (v1.1.2, Dec 2026), free MCP/skills. Cost: medium migration, Uniwind/Tailwind v4 adoption, custom Appbar/FAB/Segmented/ProgressBar. Needs a spike to confirm New Architecture behaviour on device |
+| Instamobile/Dopebase templates | Reject | Paid one-product licences, SDK 56 CLI codebase, backend bloat; extracting screens legally murky |
+
+Current decision pending: stay on React Native Paper (polish
+only) vs a time-boxed HeroUI Native free-core spike on 1–2
+screens. No migration without that decision; Paper code is not
+rewritten on speculation.
+
 ## Success measures
 
 Proposed targets for testing, to be revised after real use:
