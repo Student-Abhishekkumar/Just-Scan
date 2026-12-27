@@ -235,7 +235,7 @@ export default function DocumentScreen() {
           />
         ) : loadState === 'missing' || loadState === 'corrupt' ? (
           <StateView
-            icon={loadState === 'missing' ? 'file-pdf-box-remove' : 'alert-circle-outline'}
+            icon={loadState === 'missing' ? 'file-document-outline' : 'alert-circle-outline'}
             title="Couldn't open this document"
             body={loadState === 'missing' ? 'The PDF file is missing. It may have been deleted or the device storage changed.' : "This PDF appears to be damaged and can't be displayed."}
             actions={
@@ -302,7 +302,7 @@ export default function DocumentScreen() {
           </View>
           <Button
             mode="outlined"
-            icon="image-export"
+            icon="image-outline"
             onPress={onExportPage}
             disabled={busy}
             loading={busyAction === 'export'}
