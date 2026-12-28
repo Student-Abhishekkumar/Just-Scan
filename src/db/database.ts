@@ -25,6 +25,14 @@ export interface DocumentRow {
   quality: PdfQuality;
   page_size: PageSize;
   ocr_text: string;
+  folder_id: string | null;
+  is_favorite: number;
+}
+
+export interface FolderRow {
+  id: string;
+  name: string;
+  created_at: number;
 }
 
 export interface PageRow {
@@ -35,9 +43,20 @@ export interface PageRow {
   thumb_path: string;
   rotation: number;
   ocr_text: string;
+  crop_percent: number;
 }
 
 let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
+let dbInstance: SQLite.SQLiteDatabase | null = null;
+
+/** Closes the cached connection (used before backup restore replaces the DB file). */
+export async function closeDb(): Promise<void> {
+  if (dbInstance) {
+    await dbInstance.closeAsync().catch(() => undefined);
+    dbInstance = null;
+  }
+  dbPromise = null;
+}
 
 const SCHEMA_V1 = `
 CREATE TABLE IF NOT EXISTS documents (
@@ -83,6 +102,27 @@ export function getDb(): Promise<SQLite.SQLiteDatabase> {
         await db.execAsync(SCHEMA_V1);
         await db.execAsync('PRAGMA user_version = 1;');
       }
+      if (version < 2) {
+        // Additive-only v2: folders, favorites, per-page crop.
+        await db.execAsync(
+          'CREATE TABLE IF NOT EXISTS folders (id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at INTEGER NOT NULL);',
+        );
+        const docCols = await db.getAllAsync<{ name: string }>("PRAGMA table_info('documents');");
+        const docColNames = new Set(docCols.map((c) => c.name));
+        if (!docColNames.has('folder_id')) {
+          await db.execAsync('ALTER TABLE documents ADD COLUMN folder_id TEXT;');
+        }
+        if (!docColNames.has('is_favorite')) {
+          await db.execAsync('ALTER TABLE documents ADD COLUMN is_favorite INTEGER NOT NULL DEFAULT 0;');
+        }
+        const pageCols = await db.getAllAsync<{ name: string }>("PRAGMA table_info('pages');");
+        const pageColNames = new Set(pageCols.map((c) => c.name));
+        if (!pageColNames.has('crop_percent')) {
+          await db.execAsync('ALTER TABLE pages ADD COLUMN crop_percent INTEGER NOT NULL DEFAULT 0;');
+        }
+        await db.execAsync('PRAGMA user_version = 2;');
+      }
+      dbInstance = db;
       return db;
     })();
   }
@@ -108,12 +148,35 @@ export function toFtsMatch(query: string): string | null {
   return terms.length ? terms.join(' ') : null;
 }
 
-export async function listDocuments(search: string, sort: SortKey): Promise<DocumentRow[]> {
+export interface ListFilter {
+  favoriteOnly?: boolean;
+  folderId?: string | null;
+}
+
+function filterClause(filter?: ListFilter): { clause: string; params: (string | number)[] } {
+  const parts: string[] = [];
+  const params: (string | number)[] = [];
+  if (filter?.favoriteOnly) {
+    parts.push('is_favorite = 1');
+  }
+  if (filter?.folderId) {
+    parts.push('folder_id = ?');
+    params.push(filter.folderId);
+  }
+  return { clause: parts.length ? ` WHERE ${parts.join(' AND ')}` : '', params };
+}
+
+export async function listDocuments(
+  search: string,
+  sort: SortKey,
+  filter?: ListFilter,
+): Promise<DocumentRow[]> {
   const db = await getDb();
   const order = SORT_SQL[sort];
+  const { clause, params } = filterClause(filter);
   const q = search.trim();
   if (!q) {
-    return db.getAllAsync<DocumentRow>(`SELECT * FROM documents ORDER BY ${order};`);
+    return db.getAllAsync<DocumentRow>(`SELECT * FROM documents${clause} ORDER BY ${order};`, params);
   }
   const match = toFtsMatch(q);
   if (match) {
@@ -124,19 +187,62 @@ export async function listDocuments(search: string, sort: SortKey): Promise<Docu
     if (hits.length > 0) {
       const ids = hits.map((h) => h.document_id);
       const placeholders = ids.map(() => '?').join(',');
+      const where = clause ? `${clause} AND id IN (${placeholders})` : ` WHERE id IN (${placeholders})`;
       return db.getAllAsync<DocumentRow>(
-        `SELECT * FROM documents WHERE id IN (${placeholders}) ORDER BY ${order};`,
-        ids,
+        `SELECT * FROM documents${where} ORDER BY ${order};`,
+        [...params, ...ids],
       );
     }
   }
   // Fallback (also covers name-only hits FTS tokenisation misses):
   // LIKE over name + OCR text.
   const like = `%${q}%`;
+  const searchClause = '(name LIKE ? OR ocr_text LIKE ?)';
+  const where = clause ? `${clause} AND ${searchClause}` : ` WHERE ${searchClause}`;
   return db.getAllAsync<DocumentRow>(
-    `SELECT * FROM documents WHERE name LIKE ? OR ocr_text LIKE ? ORDER BY ${order};`,
-    [like, like],
+    `SELECT * FROM documents${where} ORDER BY ${order};`,
+    [...params, like, like],
   );
+}
+
+export async function listFolders(): Promise<FolderRow[]> {
+  const db = await getDb();
+  return db.getAllAsync<FolderRow>('SELECT * FROM folders ORDER BY name ASC;');
+}
+
+export async function createFolder(id: string, name: string): Promise<void> {
+  const db = await getDb();
+  await db.runAsync('INSERT INTO folders(id, name, created_at) VALUES (?, ?, ?);', [
+    id,
+    name,
+    Date.now(),
+  ]);
+}
+
+export async function deleteFolder(id: string): Promise<void> {
+  const db = await getDb();
+  await db.withTransactionAsync(async () => {
+    await db.runAsync('UPDATE documents SET folder_id = NULL WHERE folder_id = ?;', [id]);
+    await db.runAsync('DELETE FROM folders WHERE id = ?;', [id]);
+  });
+}
+
+export async function setDocumentFavorite(id: string, favorite: boolean): Promise<void> {
+  const db = await getDb();
+  await db.runAsync('UPDATE documents SET is_favorite = ?, updated_at = ? WHERE id = ?;', [
+    favorite ? 1 : 0,
+    Date.now(),
+    id,
+  ]);
+}
+
+export async function setDocumentFolder(id: string, folderId: string | null): Promise<void> {
+  const db = await getDb();
+  await db.runAsync('UPDATE documents SET folder_id = ?, updated_at = ? WHERE id = ?;', [
+    folderId,
+    Date.now(),
+    id,
+  ]);
 }
 
 export async function getDocumentRow(id: string): Promise<DocumentRow | null> {

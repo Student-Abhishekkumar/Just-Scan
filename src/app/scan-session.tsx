@@ -174,6 +174,7 @@ export default function ScanSessionScreen() {
           quality: session.quality,
           pageSize: session.pageSize,
           rotations: session.pages.map((p) => p.rotation),
+          cropPercents: session.pages.map((p) => p.cropPercent),
           edited: session.edited,
           onProgress: (current, total) =>
             scanSessionActions.setProgress(`Creating PDF — page ${current} of ${total}`),
@@ -182,7 +183,12 @@ export default function ScanSessionScreen() {
       scanSessionActions.setProgress('Saving…');
       const id = await saveDocument({
         name: session.name,
-        pages: session.pages.map((p) => ({ uri: p.uri, rotation: p.rotation, ocrText: p.ocrText })),
+        pages: session.pages.map((p) => ({
+          uri: p.uri,
+          rotation: p.rotation,
+          ocrText: p.ocrText,
+          cropPercent: p.cropPercent,
+        })),
         pdfUri,
         quality: session.quality,
         pageSize: session.pageSize,
@@ -298,6 +304,7 @@ export default function ScanSessionScreen() {
               busy={busy}
               onMove={scanSessionActions.movePage}
               onRotate={scanSessionActions.rotatePage}
+              onCrop={scanSessionActions.cycleCropPage}
               onRetake={onRetake}
               onDelete={onDelete}
             />

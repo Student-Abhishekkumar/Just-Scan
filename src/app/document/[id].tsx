@@ -5,25 +5,43 @@ import {
   ActivityIndicator,
   Appbar,
   Button,
+  Checkbox,
+  Dialog,
   Divider,
   IconButton,
   Menu,
+  Portal,
   Snackbar,
   Surface,
   Text,
+  TextInput,
   useTheme,
 } from 'react-native-paper';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { DeleteDialog, RenameDialog } from '@/components/ConfirmDialogs';
+import { DeleteDialog, FolderPickerDialog, RenameDialog } from '@/components/ConfirmDialogs';
 import { PdfViewer } from '@/components/document/PdfViewer';
 import {
+  compressDocument,
   deleteDocument,
   getDocument,
+  getFolders,
+  listDocuments,
+  mergeDocuments,
+  moveToFolder,
   renameDocument,
+  replaceDocumentPdf,
+  splitDocument,
+  toggleFavorite,
   type DocumentDetail,
+  type DocumentSummary,
 } from '@/services/documents';
+import {
+  isPdfEncrypted,
+  makeSearchable,
+  protectPdf,
+} from '@/services/pdfTools';
 import { shareImage, sharePdf } from '@/services/share';
 import { radius, spacing } from '@/theme/paperTheme';
 
@@ -59,6 +77,15 @@ export default function DocumentScreen() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [snackbar, setSnackbar] = useState<string | null>(null);
+  const [pdfPassword, setPdfPassword] = useState('');
+  const [passwordDialog, setPasswordDialog] = useState<'unlock' | 'protect' | null>(null);
+  const [pw1, setPw1] = useState('');
+  const [pw2, setPw2] = useState('');
+  const [folderPickerOpen, setFolderPickerOpen] = useState(false);
+  const [folders, setFolders] = useState<{ id: string; name: string }[]>([]);
+  const [mergeOpen, setMergeOpen] = useState(false);
+  const [mergeCandidates, setMergeCandidates] = useState<DocumentSummary[]>([]);
+  const [mergeSelected, setMergeSelected] = useState<string[]>([]);
 
   const load = useCallback(async () => {
     try {
@@ -153,6 +180,118 @@ export default function DocumentScreen() {
     }
   };
 
+  const runBusy = async (action: string, fn: () => Promise<void>, okMsg?: string) => {
+    setBusyAction(action);
+    try {
+      await fn();
+      if (okMsg) setSnackbar(okMsg);
+    } catch (e) {
+      setSnackbar(e instanceof Error ? e.message : 'Something went wrong.');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const onToggleFavorite = () =>
+    runBusy('favorite', async () => {
+      if (!doc) return;
+      await toggleFavorite(doc.id, !doc.isFavorite);
+      await load();
+    });
+
+  const onMoveFolderSelect = (targetFolderId: string | null) => {
+    setFolderPickerOpen(false);
+    if (!doc) return;
+    runBusy('folder', async () => {
+      await moveToFolder(doc.id, targetFolderId);
+      await load();
+    }, 'Moved');
+  };
+
+  const onCompress = () =>
+    runBusy('compress', async () => {
+      if (!doc) return;
+      await compressDocument(doc.id);
+      setRetryKey((k) => k + 1);
+      await load();
+    }, 'Compressed to a smaller PDF');
+
+  const onSplit = () =>
+    runBusy('split', async () => {
+      if (!doc) return;
+      const ids = await splitDocument(doc.id);
+      setSnackbar(`Split into ${ids.length} documents`);
+      router.back();
+    });
+
+  const onMakeSearchable = () =>
+    runBusy('searchable', async () => {
+      if (!doc) return;
+      const perPage = doc.pages.length
+        ? doc.pages.map((p) => p.ocrText)
+        : [doc.ocrText];
+      const uri = await makeSearchable(doc.pdfUri, perPage);
+      await replaceDocumentPdf(doc.id, uri);
+      setRetryKey((k) => k + 1);
+    }, 'Searchable text layer added (English)');
+
+  const openMerge = async () => {
+    setMenuOpen(false);
+    try {
+      const all = await listDocuments('', 'newest');
+      setMergeCandidates(all.filter((d) => d.id !== doc?.id));
+      setMergeSelected([]);
+      setMergeOpen(true);
+    } catch (e) {
+      setSnackbar(e instanceof Error ? e.message : 'Could not load documents.');
+    }
+  };
+
+  const onMergeConfirm = () =>
+    runBusy('merge', async () => {
+      if (!doc || mergeSelected.length === 0) return;
+      const newId = await mergeDocuments(
+        [doc.id, ...mergeSelected],
+        `${doc.name} merged`,
+      );
+      setMergeOpen(false);
+      router.replace(`/document/${newId}`);
+    });
+
+  const onProtectConfirm = () =>
+    runBusy('protect', async () => {
+      if (!doc) return;
+      if (pw1.length < 4) throw new Error('Password must be at least 4 characters.');
+      if (pw1 !== pw2) throw new Error('Passwords do not match.');
+      const uri = await protectPdf(doc.pdfUri, pw1);
+      await replaceDocumentPdf(doc.id, uri);
+      setPdfPassword(pw1);
+      setPasswordDialog(null);
+      setPw1('');
+      setPw2('');
+      setRetryKey((k) => k + 1);
+      setSnackbar('PDF protected with a password');
+    });
+
+  const onUnlockConfirm = () => {
+    setPdfPassword(pw1);
+    setPasswordDialog(null);
+    setPw1('');
+    setRetryKey((k) => k + 1);
+    setLoadState('ready');
+  };
+
+  const handlePdfError = async () => {
+    if (doc && !pdfPassword) {
+      const encrypted = await isPdfEncrypted(doc.pdfUri).catch(() => false);
+      if (encrypted) {
+        setPasswordDialog('unlock');
+        return;
+      }
+    }
+    setLoadState('corrupt');
+  };
+
   const subtitle = doc
     ? `${formatDate(doc.createdAt)} · ${doc.pageCount} page${doc.pageCount === 1 ? '' : 's'} · ${formatSize(doc.sizeBytes)}`
     : '';
@@ -210,6 +349,78 @@ export default function DocumentScreen() {
             onPress={() => {
               setMenuOpen(false);
               router.push(`/document/${doc?.id}/edit`);
+            }}
+          />
+          <Menu.Item
+            leadingIcon={doc?.isFavorite ? 'star' : 'star-outline'}
+            title={doc?.isFavorite ? 'Remove favorite' : 'Favorite'}
+            disabled={!isReady || busy}
+            onPress={() => {
+              setMenuOpen(false);
+              onToggleFavorite();
+            }}
+          />
+          <Menu.Item
+            leadingIcon="folder-outline"
+            title="Move to folder…"
+            disabled={!isReady || busy}
+            onPress={async () => {
+              setMenuOpen(false);
+              setFolders(await getFolders().catch(() => []));
+              setFolderPickerOpen(true);
+            }}
+          />
+          <Menu.Item
+            leadingIcon="file-document-arrow-right-outline"
+            title="Compress PDF"
+            disabled={!isReady || busy || (doc?.pages.length ?? 0) === 0}
+            onPress={() => {
+              setMenuOpen(false);
+              onCompress();
+            }}
+          />
+          <Menu.Item
+            leadingIcon="call-split"
+            title="Split PDF"
+            disabled={!isReady || busy}
+            onPress={() => {
+              setMenuOpen(false);
+              onSplit();
+            }}
+          />
+          <Menu.Item
+            leadingIcon="merge"
+            title="Merge with another…"
+            disabled={!isReady || busy}
+            onPress={openMerge}
+          />
+          <Menu.Item
+            leadingIcon="text-search"
+            title="Make searchable (English)"
+            disabled={!isReady || busy || !(doc?.ocrText?.trim())}
+            onPress={() => {
+              setMenuOpen(false);
+              onMakeSearchable();
+            }}
+          />
+          <Menu.Item
+            leadingIcon="pen-plus"
+            title="Add signature"
+            disabled={!isReady || busy}
+            onPress={() => {
+              setMenuOpen(false);
+              router.push(`/document/${doc?.id}/signature?page=${currentPage}`);
+            }}
+          />
+          <Menu.Item
+            leadingIcon="lock-outline"
+            title="Protect with password"
+            disabled={!isReady || busy}
+            onPress={() => {
+              setMenuOpen(false);
+              setPw1('');
+              setPw2('');
+              setPasswordDialog('protect');
             }}
           />
           <Divider />
@@ -274,6 +485,7 @@ export default function DocumentScreen() {
         ) : isReady && doc ? (
           <PdfViewer
             pdfUri={doc.pdfUri}
+            password={pdfPassword || undefined}
             retryKey={retryKey}
             onLoadComplete={(n) => {
               setTotalPages(n);
@@ -283,7 +495,7 @@ export default function DocumentScreen() {
               setCurrentPage(page);
               setTotalPages(n);
             }}
-            onError={() => setLoadState('corrupt')}
+            onError={handlePdfError}
           />
         ) : null}
       </View>
@@ -312,6 +524,98 @@ export default function DocumentScreen() {
           </Button>
         </Surface>
       ) : null}
+
+      <FolderPickerDialog
+        visible={folderPickerOpen}
+        folders={folders}
+        currentFolderId={doc?.folderId ?? null}
+        onDismiss={() => setFolderPickerOpen(false)}
+        onSelect={onMoveFolderSelect}
+      />
+
+      <Portal>
+        <Dialog visible={mergeOpen} onDismiss={() => setMergeOpen(false)}>
+          <Dialog.Title>Merge with another document</Dialog.Title>
+          <Dialog.Content>
+            <Text variant="bodySmall" style={{ marginBottom: 8 }}>
+              This document stays first; selected documents are appended in the order shown.
+            </Text>
+            {mergeCandidates.length === 0 ? (
+              <Text variant="bodyMedium">No other documents to merge.</Text>
+            ) : (
+              mergeCandidates.map((c) => (
+                <Checkbox.Item
+                  key={c.id}
+                  label={`${c.name} (${c.pageCount} page${c.pageCount === 1 ? '' : 's'})`}
+                  status={mergeSelected.includes(c.id) ? 'checked' : 'unchecked'}
+                  onPress={() =>
+                    setMergeSelected((prev) =>
+                      prev.includes(c.id) ? prev.filter((x) => x !== c.id) : [...prev, c.id],
+                    )
+                  }
+                />
+              ))
+            )}
+          </Dialog.Content>
+          <Dialog.Actions>
+            <Button onPress={() => setMergeOpen(false)}>Cancel</Button>
+            <Button
+              mode="contained"
+              disabled={mergeSelected.length === 0}
+              loading={busyAction === 'merge'}
+              onPress={onMergeConfirm}>
+              Merge
+            </Button>
+          </Dialog.Actions>
+        </Dialog>
+      </Portal>
+
+      <Portal>
+        <Dialog
+          visible={passwordDialog !== null}
+          onDismiss={() => setPasswordDialog(null)}>
+          <Dialog.Title>
+            {passwordDialog === 'protect' ? 'Protect with password' : 'Enter PDF password'}
+          </Dialog.Title>
+          <Dialog.Content>
+            {passwordDialog === 'protect' ? (
+              <Text variant="bodySmall" style={{ marginBottom: 8 }}>
+                Anyone opening this PDF will need this password. Keep it somewhere safe — there is no recovery.
+              </Text>
+            ) : null}
+            <TextInput
+              mode="outlined"
+              label={passwordDialog === 'protect' ? 'New password' : 'Password'}
+              value={pw1}
+              onChangeText={setPw1}
+              secureTextEntry
+              autoFocus
+              accessibilityLabel="PDF password"
+            />
+            {passwordDialog === 'protect' ? (
+              <TextInput
+                mode="outlined"
+                label="Confirm password"
+                value={pw2}
+                onChangeText={setPw2}
+                secureTextEntry
+                style={{ marginTop: 8 }}
+                accessibilityLabel="Confirm PDF password"
+              />
+            ) : null}
+          </Dialog.Content>
+          <Dialog.Actions>
+            <Button onPress={() => setPasswordDialog(null)}>Cancel</Button>
+            <Button
+              mode="contained"
+              disabled={!pw1}
+              loading={busyAction === 'protect'}
+              onPress={passwordDialog === 'protect' ? onProtectConfirm : onUnlockConfirm}>
+              {passwordDialog === 'protect' ? 'Protect' : 'Unlock'}
+            </Button>
+          </Dialog.Actions>
+        </Dialog>
+      </Portal>
 
       <RenameDialog
         key={doc?.id ?? 'none'}

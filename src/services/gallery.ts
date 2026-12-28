@@ -1,4 +1,5 @@
 import { File, Paths } from 'expo-file-system';
+import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 
 /**
@@ -46,4 +47,31 @@ export async function pickGalleryImages(): Promise<string[] | null> {
     }
   }
   return uris;
+}
+
+/** Picks an existing PDF to import. Returns cache URI + display name, or null if cancelled. */
+export async function pickPdfDocument(): Promise<{ uri: string; name: string } | null> {
+  const result = await DocumentPicker.getDocumentAsync({
+    type: 'application/pdf',
+    copyToCacheDirectory: true,
+    multiple: false,
+  });
+  if (result.canceled || result.assets.length === 0) {
+    return null;
+  }
+  const asset = result.assets[0];
+  return { uri: asset.uri, name: asset.name.replace(/\.pdf$/i, '') };
+}
+
+/** Picks a backup ZIP to restore. Returns its local URI or null if cancelled. */
+export async function pickBackupZip(): Promise<string | null> {
+  const result = await DocumentPicker.getDocumentAsync({
+    type: ['application/zip', 'application/x-zip-compressed'],
+    copyToCacheDirectory: true,
+    multiple: false,
+  });
+  if (result.canceled || result.assets.length === 0) {
+    return null;
+  }
+  return result.assets[0].uri;
 }

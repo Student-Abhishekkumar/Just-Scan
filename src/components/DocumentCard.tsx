@@ -21,6 +21,8 @@ interface Props {
   onShare: (doc: DocumentSummary) => void;
   onRename: (doc: DocumentSummary) => void;
   onDelete: (doc: DocumentSummary) => void;
+  onToggleFavorite: (doc: DocumentSummary) => void;
+  onMoveFolder: (doc: DocumentSummary) => void;
 }
 
 export const DocumentCard = memo(function DocumentCard({
@@ -29,6 +31,8 @@ export const DocumentCard = memo(function DocumentCard({
   onShare,
   onRename,
   onDelete,
+  onToggleFavorite,
+  onMoveFolder,
 }: Props) {
   const theme = useTheme();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -94,6 +98,22 @@ export const DocumentCard = memo(function DocumentCard({
             onPress={() => {
               setMenuOpen(false);
               onShare(doc);
+            }}
+          />
+          <Menu.Item
+            leadingIcon={doc.isFavorite ? 'star' : 'star-outline'}
+            title={doc.isFavorite ? 'Remove favorite' : 'Favorite'}
+            onPress={() => {
+              setMenuOpen(false);
+              onToggleFavorite(doc);
+            }}
+          />
+          <Menu.Item
+            leadingIcon="folder-outline"
+            title="Move to folder…"
+            onPress={() => {
+              setMenuOpen(false);
+              onMoveFolder(doc);
             }}
           />
           <Menu.Item

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
+import { FlatList, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import {
   ActivityIndicator,
   Banner,
   Button,
+  Chip,
   FAB,
   Menu,
   Searchbar,
@@ -15,9 +16,25 @@ import {
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 
 import { DocumentCard } from '@/components/DocumentCard';
-import { DeleteDialog, RenameDialog } from '@/components/ConfirmDialogs';
+import {
+  DeleteDialog,
+  FolderNameDialog,
+  FolderPickerDialog,
+  RenameDialog,
+} from '@/components/ConfirmDialogs';
 import type { SortKey } from '@/db/database';
-import { deleteDocument, listDocuments, renameDocument, type DocumentSummary } from '@/services/documents';
+import {
+  addFolder,
+  deleteDocument,
+  getFolders,
+  importPdfDocument,
+  listDocuments,
+  moveToFolder,
+  renameDocument,
+  toggleFavorite,
+  type DocumentSummary,
+} from '@/services/documents';
+import { pickPdfDocument } from '@/services/gallery';
 import { makeThumbnail } from '@/services/images';
 import { scanDocument, ScannerUnavailableError } from '@/services/scanner';
 import { sharePdf } from '@/services/share';
@@ -51,6 +68,11 @@ export default function HomeScreen() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [renameTarget, setRenameTarget] = useState<DocumentSummary | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DocumentSummary | null>(null);
+  const [folders, setFolders] = useState<{ id: string; name: string }[]>([]);
+  const [favOnly, setFavOnly] = useState(false);
+  const [folderId, setFolderId] = useState<string | null>(null);
+  const [folderDialogOpen, setFolderDialogOpen] = useState(false);
+  const [moveTarget, setMoveTarget] = useState<DocumentSummary | null>(null);
   const [snackbar, setSnackbar] = useState<string | null>(null);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
 
@@ -68,8 +90,12 @@ export default function HomeScreen() {
 
   const load = useCallback(async () => {
     try {
-      const result = await listDocuments(query, sort);
+      const result = await listDocuments(query, sort, {
+        favoriteOnly: favOnly,
+        folderId,
+      });
       setDocs(result);
+      setFolders(await getFolders());
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load documents.');
@@ -77,7 +103,7 @@ export default function HomeScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [query, sort]);
+  }, [query, sort, favOnly, folderId]);
 
   useFocusEffect(
     useCallback(() => {
@@ -150,7 +176,63 @@ export default function HomeScreen() {
     }
   };
 
+  const onToggleFavorite = async (doc: DocumentSummary) => {
+    setBusyId(doc.id);
+    try {
+      await toggleFavorite(doc.id, !doc.isFavorite);
+      await load();
+    } catch (e) {
+      setSnackbar(e instanceof Error ? e.message : 'Could not update favorite.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const onMoveFolderSelect = async (targetFolderId: string | null) => {
+    if (!moveTarget) return;
+    setBusyId(moveTarget.id);
+    try {
+      await moveToFolder(moveTarget.id, targetFolderId);
+      setMoveTarget(null);
+      setSnackbar('Moved');
+      await load();
+    } catch (e) {
+      setSnackbar(e instanceof Error ? e.message : 'Could not move document.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const onCreateFolder = async (name: string) => {
+    setBusyId('folder');
+    try {
+      const id = await addFolder(name);
+      setFolderDialogOpen(false);
+      setFolders(await getFolders());
+      setFolderId(id);
+      setFavOnly(false);
+    } catch (e) {
+      setSnackbar(e instanceof Error ? e.message : 'Could not create folder.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const onImportPdf = async () => {
+    try {
+      const picked = await pickPdfDocument();
+      if (!picked) return;
+      const id = await importPdfDocument(picked.uri, picked.name);
+      setSnackbar('PDF imported');
+      await load();
+      router.push(`/document/${id}`);
+    } catch (e) {
+      setSnackbar(e instanceof Error ? e.message : 'Could not import this PDF.');
+    }
+  };
+
   const searching = query.trim().length > 0;
+  const filtered = searching || favOnly || folderId !== null;
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
@@ -226,6 +308,47 @@ export default function HomeScreen() {
               ))}
             </Menu>
           </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsRow}>
+            <Chip
+              icon="folder-open-outline"
+              selected={!favOnly && folderId === null}
+              onPress={() => {
+                setFavOnly(false);
+                setFolderId(null);
+              }}
+              style={styles.chip}>
+              All
+            </Chip>
+            <Chip
+              icon="star-outline"
+              selected={favOnly}
+              onPress={() => {
+                setFavOnly((v) => !v);
+                setFolderId(null);
+              }}
+              style={styles.chip}>
+              Favorites
+            </Chip>
+            {folders.map((f) => (
+              <Chip
+                key={f.id}
+                icon="folder-outline"
+                selected={folderId === f.id && !favOnly}
+                onPress={() => {
+                  setFolderId(f.id);
+                  setFavOnly(false);
+                }}
+                style={styles.chip}>
+                {f.name}
+              </Chip>
+            ))}
+            <Chip icon="plus" onPress={() => setFolderDialogOpen(true)} style={styles.chip}>
+              New folder
+            </Chip>
+            <Chip icon="file-pdf-box" onPress={onImportPdf} style={styles.chip}>
+              Import PDF
+            </Chip>
+          </ScrollView>
         </>
       ) : null}
 
@@ -249,15 +372,25 @@ export default function HomeScreen() {
         </View>
       ) : docs.length === 0 ? (
         <View style={styles.stateBox}>
-          {searching ? (
+          {filtered ? (
             <>
               <MaterialCommunityIcons name="magnify-close" size={48} color={theme.colors.onSurfaceVariant} />
               <Text variant="titleMedium">No matches</Text>
               <Text variant="bodyMedium" style={[styles.stateBody, { color: theme.colors.onSurfaceVariant }]}>
-                {`No documents match “${query.trim()}”.`}
+                {searching
+                  ? `No documents match “${query.trim()}”.`
+                  : favOnly
+                    ? 'No favorites yet. Star a document to pin it here.'
+                    : 'This folder is empty.'}
               </Text>
-              <Button mode="outlined" onPress={() => setQuery('')}>
-                Clear search
+              <Button
+                mode="outlined"
+                onPress={() => {
+                  setQuery('');
+                  setFavOnly(false);
+                  setFolderId(null);
+                }}>
+                Clear filters
               </Button>
             </>
           ) : (
@@ -269,6 +402,9 @@ export default function HomeScreen() {
               </Text>
               <Button mode="contained" icon="camera" onPress={onScan}>
                 Scan document
+              </Button>
+              <Button mode="outlined" icon="file-pdf-box" onPress={onImportPdf}>
+                Import PDF
               </Button>
             </>
           )}
@@ -299,6 +435,8 @@ export default function HomeScreen() {
               onShare={onShare}
               onRename={(d) => setRenameTarget(d)}
               onDelete={(d) => setDeleteTarget(d)}
+              onToggleFavorite={onToggleFavorite}
+              onMoveFolder={(d) => setMoveTarget(d)}
             />
           )}
         />
@@ -331,6 +469,19 @@ export default function HomeScreen() {
         onDismiss={() => setDeleteTarget(null)}
         onConfirm={onDeleteConfirm}
       />
+      <FolderNameDialog
+        visible={folderDialogOpen}
+        busy={busyId === 'folder'}
+        onDismiss={() => setFolderDialogOpen(false)}
+        onSave={onCreateFolder}
+      />
+      <FolderPickerDialog
+        visible={moveTarget !== null}
+        folders={folders}
+        currentFolderId={moveTarget?.folderId ?? null}
+        onDismiss={() => setMoveTarget(null)}
+        onSelect={onMoveFolderSelect}
+      />
       <Snackbar visible={snackbar !== null} onDismiss={() => setSnackbar(null)} duration={6000}>
         {snackbar}
       </Snackbar>
@@ -350,6 +501,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     minHeight: 36,
+  },
+  chipsRow: {
+    gap: spacing.sm,
+    paddingVertical: spacing.xxs,
+  },
+  chip: {
+    marginRight: spacing.sm,
   },
   listContent: {
     paddingVertical: spacing.md,

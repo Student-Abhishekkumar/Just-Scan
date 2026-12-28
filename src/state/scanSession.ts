@@ -15,6 +15,7 @@ export interface SessionPage {
   thumbUri: string;
   rotation: number;
   ocrText: string;
+  cropPercent: number;
 }
 
 export type SessionStatus = 'editing' | 'adding' | 'importing' | 'retaking' | 'saving' | 'ocr';
@@ -68,7 +69,13 @@ export function useScanSession(): ScanSessionState {
 }
 
 export function newSessionPage(uri: string, thumbUri: string, ocrText = ''): SessionPage {
-  return { id: Crypto.randomUUID(), uri, thumbUri, rotation: 0, ocrText };
+  return { id: Crypto.randomUUID(), uri, thumbUri, rotation: 0, ocrText, cropPercent: 0 };
+}
+
+export function nextCrop(current: number): number {
+  const steps = [0, 5, 10, 15];
+  const idx = steps.indexOf(current);
+  return steps[(idx + 1) % steps.length];
 }
 
 export const scanSessionActions = {
@@ -118,7 +125,9 @@ export const scanSessionActions = {
   },
   replacePage(id: string, uri: string, thumbUri: string) {
     set({
-      pages: state.pages.map((p) => (p.id === id ? { ...p, uri, thumbUri, rotation: 0, ocrText: '' } : p)),
+      pages: state.pages.map((p) =>
+        p.id === id ? { ...p, uri, thumbUri, rotation: 0, ocrText: '', cropPercent: 0 } : p,
+      ),
       edited: true,
     });
   },
@@ -157,6 +166,21 @@ export const scanSessionActions = {
       pages,
       edited: true,
       announcement: updated ? `Page rotated ${updated.rotation} degrees` : '',
+    });
+  },
+  cycleCropPage(id: string) {
+    const pages = state.pages.map((p) =>
+      p.id === id ? { ...p, cropPercent: nextCrop(p.cropPercent) } : p,
+    );
+    const updated = pages.find((p) => p.id === id);
+    set({
+      pages,
+      edited: true,
+      announcement: updated
+        ? updated.cropPercent > 0
+          ? `Page cropped ${updated.cropPercent} percent from each edge`
+          : 'Page crop removed'
+        : '',
     });
   },
   setPageOcr(id: string, ocrText: string) {

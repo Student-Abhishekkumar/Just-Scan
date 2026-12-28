@@ -9,6 +9,7 @@ import { Text } from 'react-native-paper';
  */
 interface Props {
   pdfUri: string;
+  password?: string;
   retryKey: number;
   onLoadComplete: (numberOfPages: number) => void;
   onPageChanged: (page: number, numberOfPages: number) => void;

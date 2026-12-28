@@ -21,7 +21,7 @@ import { makeThumbnail, type PageSize, type PdfQuality } from '@/services/images
 import { recognizePage } from '@/services/ocr';
 import { createPdfFromImages } from '@/services/pdf';
 import { scanDocument, ScannerUnavailableError } from '@/services/scanner';
-import type { SessionPage } from '@/state/scanSession';
+import { nextCrop, type SessionPage } from '@/state/scanSession';
 import * as Crypto from 'expo-crypto';
 import { spacing } from '@/theme/paperTheme';
 
@@ -67,6 +67,7 @@ export default function EditDocumentScreen() {
             thumbUri: p.thumbUri,
             rotation: p.rotation,
             ocrText: p.ocrText,
+            cropPercent: p.cropPercent,
           })),
         );
         setStatus('editing');
@@ -127,6 +128,12 @@ export default function EditDocumentScreen() {
     );
   }, []);
 
+  const cycleCrop = useCallback((pageId: string) => {
+    setPages((prev) =>
+      prev.map((p) => (p.id === pageId ? { ...p, cropPercent: nextCrop(p.cropPercent) } : p)),
+    );
+  }, []);
+
   const deletePage = useCallback(
     (pageId: string) => {
       const index = pages.findIndex((p) => p.id === pageId);
@@ -143,7 +150,14 @@ export default function EditDocumentScreen() {
     const added: SessionPage[] = [];
     for (const uri of uris) {
       const thumb = await makeThumbnail(uri).catch(() => ({ uri }));
-      added.push({ id: Crypto.randomUUID(), uri, thumbUri: thumb.uri, rotation: 0, ocrText: '' });
+      added.push({
+        id: Crypto.randomUUID(),
+        uri,
+        thumbUri: thumb.uri,
+        rotation: 0,
+        ocrText: '',
+        cropPercent: 0,
+      });
     }
     setPages((prev) => [...prev, ...added]);
     setAnnouncement(`${added.length} pages added`);
@@ -181,7 +195,9 @@ export default function EditDocumentScreen() {
       const uri = outcome.pages[0];
       const thumb = await makeThumbnail(uri).catch(() => ({ uri }));
       setPages((prev) =>
-        prev.map((p) => (p.id === pageId ? { ...p, uri, thumbUri: thumb.uri, rotation: 0, ocrText: '' } : p)),
+        prev.map((p) =>
+          p.id === pageId ? { ...p, uri, thumbUri: thumb.uri, rotation: 0, ocrText: '', cropPercent: 0 } : p,
+        ),
       );
     } catch (e) {
       setError(e instanceof ScannerUnavailableError ? e.message : 'Retake failed.');
@@ -203,13 +219,19 @@ export default function EditDocumentScreen() {
           quality,
           pageSize,
           rotations: pages.map((p) => p.rotation),
+          cropPercents: pages.map((p) => p.cropPercent),
           onProgress: (current, total) => setProgress(`Creating PDF — page ${current} of ${total}`),
         },
       );
       setProgress('Saving…');
       await updateDocumentPages(
         id,
-        pages.map((p) => ({ uri: p.uri, rotation: p.rotation, ocrText: p.ocrText })),
+        pages.map((p) => ({
+          uri: p.uri,
+          rotation: p.rotation,
+          ocrText: p.ocrText,
+          cropPercent: p.cropPercent,
+        })),
         pdfUri,
         quality,
         pageSize,
@@ -279,6 +301,7 @@ export default function EditDocumentScreen() {
             busy={busy}
             onMove={movePage}
             onRotate={rotatePage}
+            onCrop={cycleCrop}
             onRetake={onRetake}
             onDelete={deletePage}
           />

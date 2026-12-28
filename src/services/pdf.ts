@@ -1,7 +1,8 @@
 import { File } from 'expo-file-system';
 import * as Print from 'expo-print';
 
-import { processForPdf, type PageSize, type PdfQuality } from '@/services/images';
+import { processForPdf, type PageSize, type PdfQuality, type ProcessedImage } from '@/services/images';
+import { buildPdfFromImages } from '@/services/pdfTools';
 
 /**
  * The only place that builds/decides PDFs.
@@ -24,6 +25,7 @@ export interface PdfBuildOptions {
   quality: PdfQuality;
   pageSize: PageSize;
   rotations?: number[];
+  cropPercents?: number[];
   onProgress?: (current: number, total: number) => void;
 }
 
@@ -75,19 +77,28 @@ export async function createPdfFromImages(
     throw new Error('No pages to put in the PDF.');
   }
 
-  const pagesBase64: string[] = [];
-  let firstW = 0;
-  let firstH = 0;
+  const processedImages: ProcessedImage[] = [];
   for (let i = 0; i < pageUris.length; i++) {
     opts.onProgress?.(i + 1, pageUris.length);
     const processed = await processForPdf(pageUris[i], {
       quality: opts.quality,
       rotation: opts.rotations?.[i] ?? 0,
+      cropPercent: opts.cropPercents?.[i] ?? 0,
     });
-    if (i === 0) {
-      firstW = processed.width;
-      firstH = processed.height;
-    }
+    processedImages.push(processed);
+  }
+
+  // Large documents: pdf-lib embeds page by page (no giant
+  // base64 HTML string through the print engine) — this is also
+  // what makes effectively unlimited page counts practical.
+  if (processedImages.length > 15) {
+    return buildPdfFromImages(processedImages, opts.pageSize);
+  }
+
+  const firstW = processedImages[0].width;
+  const firstH = processedImages[0].height;
+  const pagesBase64: string[] = [];
+  for (const processed of processedImages) {
     pagesBase64.push(await new File(processed.uri).base64());
   }
 

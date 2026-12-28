@@ -36,10 +36,20 @@ export interface DocumentSummary {
   pdfUri: string;
   thumbnailUri: string | null;
   sizeBytes: number;
+  isFavorite: boolean;
+  folderId: string | null;
 }
 
 export interface DocumentDetail extends DocumentSummary {
-  pages: { id: string; position: number; uri: string; thumbUri: string; rotation: number; ocrText: string }[];
+  pages: {
+    id: string;
+    position: number;
+    uri: string;
+    thumbUri: string;
+    rotation: number;
+    ocrText: string;
+    cropPercent: number;
+  }[];
   ocrText: string;
   pdfExists: boolean;
 }
@@ -49,6 +59,7 @@ export interface SavePageInput {
   uri: string;
   rotation: number;
   ocrText?: string;
+  cropPercent?: number;
 }
 
 export interface SaveDocumentInput {
@@ -119,7 +130,14 @@ export async function saveDocument(input: SaveDocumentInput): Promise<string> {
 
   await copyTo(input.pdfUri, new File(dir, 'document.pdf'));
 
-  const pageRows: { id: string; relative: string; thumbRelative: string; rotation: number; ocrText: string }[] = [];
+  const pageRows: {
+    id: string;
+    relative: string;
+    thumbRelative: string;
+    rotation: number;
+    ocrText: string;
+    cropPercent: number;
+  }[] = [];
   for (let i = 0; i < input.pages.length; i++) {
     const page = input.pages[i];
     const rel = `pages/${pageFileName(i)}`;
@@ -133,6 +151,7 @@ export async function saveDocument(input: SaveDocumentInput): Promise<string> {
       thumbRelative: thumbRel,
       rotation: page.rotation,
       ocrText: page.ocrText ?? '',
+      cropPercent: page.cropPercent ?? 0,
     });
   }
 
@@ -147,8 +166,8 @@ export async function saveDocument(input: SaveDocumentInput): Promise<string> {
     for (let i = 0; i < pageRows.length; i++) {
       const p = pageRows[i];
       await db.runAsync(
-        'INSERT INTO pages(id, document_id, position, image_path, thumb_path, rotation, ocr_text) VALUES (?, ?, ?, ?, ?, ?, ?);',
-        [p.id, id, i, p.relative, p.thumbRelative, p.rotation, p.ocrText],
+        'INSERT INTO pages(id, document_id, position, image_path, thumb_path, rotation, ocr_text, crop_percent) VALUES (?, ?, ?, ?, ?, ?, ?, ?);',
+        [p.id, id, i, p.relative, p.thumbRelative, p.rotation, p.ocrText, p.cropPercent ?? 0],
       );
     }
     await upsertFts(db, id, name, ocrText);
@@ -156,9 +175,13 @@ export async function saveDocument(input: SaveDocumentInput): Promise<string> {
   return id;
 }
 
-export async function listDocuments(search: string, sort: SortKey): Promise<DocumentSummary[]> {
+export async function listDocuments(
+  search: string,
+  sort: SortKey,
+  filter?: { favoriteOnly?: boolean; folderId?: string | null },
+): Promise<DocumentSummary[]> {
   await sweepOrphans().catch(() => undefined);
-  const rows = await listDocumentRows(search, sort);
+  const rows = await listDocumentRows(search, sort, filter);
   const summaries: DocumentSummary[] = [];
   for (const row of rows) {
     summaries.push(await toSummary(row));
@@ -180,6 +203,8 @@ async function toSummary(row: DocumentRow): Promise<DocumentSummary> {
     pdfUri: pdf.uri,
     thumbnailUri: thumbRel ? absUri(row.id, thumbRel) : null,
     sizeBytes: pdf.exists ? pdf.size : 0,
+    isFavorite: row.is_favorite === 1,
+    folderId: row.folder_id ?? null,
   };
 }
 
@@ -201,6 +226,7 @@ export async function getDocument(id: string): Promise<DocumentDetail | null> {
       thumbUri: p.thumb_path ? absUri(id, p.thumb_path) : absUri(id, p.image_path),
       rotation: p.rotation,
       ocrText: p.ocr_text,
+      cropPercent: p.crop_percent ?? 0,
     })),
   };
 }
@@ -279,7 +305,7 @@ export async function updateDocumentPages(
     await db.runAsync('DELETE FROM pages WHERE document_id = ?;', [id]);
     for (let i = 0; i < pages.length; i++) {
       await db.runAsync(
-        'INSERT INTO pages(id, document_id, position, image_path, thumb_path, rotation, ocr_text) VALUES (?, ?, ?, ?, ?, ?, ?);',
+        'INSERT INTO pages(id, document_id, position, image_path, thumb_path, rotation, ocr_text, crop_percent) VALUES (?, ?, ?, ?, ?, ?, ?, ?);',
         [
           Crypto.randomUUID(),
           id,
@@ -288,6 +314,7 @@ export async function updateDocumentPages(
           `thumbs/${pageFileName(i)}`,
           pages[i].rotation,
           pages[i].ocrText ?? '',
+          pages[i].cropPercent ?? 0,
         ],
       );
     }
@@ -338,4 +365,132 @@ export async function sweepOrphans(): Promise<void> {
 
 export async function documentSizeBytes(id: string): Promise<number> {
   return dirSize(docDir(id));
+}
+
+/* ---------- Folders & favorites ---------- */
+
+export async function getFolders(): Promise<{ id: string; name: string }[]> {
+  const { listFolders } = await import('@/db/database');
+  return listFolders();
+}
+
+export async function addFolder(name: string): Promise<string> {
+  const clean = sanitizeName(name);
+  if (!clean) throw new Error('Folder name cannot be empty.');
+  const { createFolder } = await import('@/db/database');
+  const id = Crypto.randomUUID();
+  await createFolder(id, clean);
+  return id;
+}
+
+export async function removeFolder(id: string): Promise<void> {
+  const { deleteFolder } = await import('@/db/database');
+  await deleteFolder(id);
+}
+
+export async function toggleFavorite(id: string, favorite: boolean): Promise<void> {
+  const { setDocumentFavorite } = await import('@/db/database');
+  await setDocumentFavorite(id, favorite);
+}
+
+export async function moveToFolder(id: string, folderId: string | null): Promise<void> {
+  const { setDocumentFolder } = await import('@/db/database');
+  await setDocumentFolder(id, folderId);
+}
+
+/** Replaces a document's PDF file with a new file (stamp/searchable/protect/compress results). */
+export async function replaceDocumentPdf(id: string, newPdfUri: string): Promise<void> {
+  const row = await getDocumentRow(id);
+  if (!row) throw new Error('Document not found.');
+  await copyTo(newPdfUri, new File(docDir(id), row.pdf_path));
+  const db = await getDb();
+  await db.runAsync('UPDATE documents SET updated_at = ? WHERE id = ?;', [Date.now(), id]);
+}
+
+/** Creates a PDF-only document (imported/merged/split) with no page images. */
+async function createPdfOnlyDocument(
+  name: string,
+  pdfUri: string,
+  pageCount: number,
+): Promise<string> {
+  const clean = sanitizeName(name) || 'Imported PDF';
+  const id = Crypto.randomUUID();
+  const dir = docDir(id);
+  new Directory(dir, 'pages').create({ intermediates: true });
+  new Directory(dir, 'thumbs').create({ intermediates: true });
+  await copyTo(pdfUri, new File(dir, 'document.pdf'));
+  const now = Date.now();
+  const db = await getDb();
+  await db.withTransactionAsync(async () => {
+    await db.runAsync(
+      'INSERT INTO documents(id, name, created_at, updated_at, pdf_path, page_count, quality, page_size, ocr_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);',
+      [id, clean, now, now, 'document.pdf', pageCount, 'original', 'fit', ''],
+    );
+    await upsertFts(db, id, clean, '');
+  });
+  return id;
+}
+
+/** Imports an existing PDF file (document-picker cache URI) as a document. */
+export async function importPdfDocument(pdfUri: string, suggestedName: string): Promise<string> {
+  const { countPdfPages } = await import('@/services/pdfTools');
+  let pageCount = 0;
+  try {
+    pageCount = await countPdfPages(pdfUri);
+  } catch {
+    throw new Error('This PDF could not be opened (it may be password-protected or damaged).');
+  }
+  return createPdfOnlyDocument(suggestedName, pdfUri, pageCount);
+}
+
+/** Merges documents (in given order) into a new PDF document. */
+export async function mergeDocuments(ids: string[], name: string): Promise<string> {
+  const { mergePdfs } = await import('@/services/pdfTools');
+  const uris: string[] = [];
+  for (const id of ids) {
+    const detail = await getDocument(id);
+    if (!detail?.pdfExists) throw new Error('One of the selected documents is missing its PDF.');
+    uris.push(detail.pdfUri);
+  }
+  const merged = await mergePdfs(uris);
+  return createPdfOnlyDocument(name, merged.uri, merged.pageCount);
+}
+
+/** Splits a document into one document per page. Returns new ids. */
+export async function splitDocument(id: string): Promise<string[]> {
+  const detail = await getDocument(id);
+  if (!detail?.pdfExists) throw new Error('Document PDF is missing.');
+  const { splitPdf } = await import('@/services/pdfTools');
+  const parts = await splitPdf(detail.pdfUri);
+  const ids: string[] = [];
+  for (let i = 0; i < parts.length; i++) {
+    ids.push(await createPdfOnlyDocument(`${detail.name} (${i + 1})`, parts[i], 1));
+  }
+  return ids;
+}
+
+/**
+ * Compresses a scanned document by rebuilding its PDF at Small
+ * quality from the stored page images. Imported PDFs without
+ * page images cannot be recompressed this way.
+ */
+export async function compressDocument(id: string): Promise<void> {
+  const detail = await getDocument(id);
+  if (!detail) throw new Error('Document not found.');
+  if (detail.pages.length === 0) {
+    throw new Error('Compression needs the scanned page images. Imported PDFs cannot be compressed here yet.');
+  }
+  const { createPdfFromImages } = await import('@/services/pdf');
+  const pdfUri = await createPdfFromImages(
+    detail.pages.map((p) => p.uri),
+    {
+      quality: 'small',
+      pageSize: detail.pageSize,
+      rotations: detail.pages.map((p) => p.rotation),
+      cropPercents: detail.pages.map((p) => p.cropPercent),
+    },
+  );
+  await replaceDocumentPdf(id, pdfUri);
+  const db = await getDb();
+  await db.runAsync('UPDATE documents SET quality = ? WHERE id = ?;', ['small', id]);
 }

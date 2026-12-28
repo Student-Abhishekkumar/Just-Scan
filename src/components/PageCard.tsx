@@ -13,11 +13,12 @@ interface Props {
   busy: boolean;
   onMove: (id: string, dir: -1 | 1) => void;
   onRotate: (id: string) => void;
+  onCrop: (id: string) => void;
   onRetake: (id: string) => void;
   onDelete: (id: string) => void;
 }
 
-export function PageCard({ page, index, count, busy, onMove, onRotate, onRetake, onDelete }: Props) {
+export function PageCard({ page, index, count, busy, onMove, onRotate, onCrop, onRetake, onDelete }: Props) {
   const theme = useTheme();
   const pageNum = index + 1;
 
@@ -42,6 +43,13 @@ export function PageCard({ page, index, count, busy, onMove, onRotate, onRetake,
       a11y: `Rotate page ${pageNum} of ${count}${page.rotation ? `, currently rotated ${page.rotation} degrees` : ''}`,
       disabled: busy,
       onPress: () => onRotate(page.id),
+    },
+    {
+      icon: 'crop',
+      label: page.cropPercent > 0 ? `Crop ${page.cropPercent}%` : 'Crop',
+      a11y: `Crop page ${pageNum} of ${count}${page.cropPercent ? `, currently ${page.cropPercent} percent from each edge` : ''}`,
+      disabled: busy,
+      onPress: () => onCrop(page.id),
     },
     {
       icon: 'camera-retake-outline',
@@ -86,6 +94,11 @@ export function PageCard({ page, index, count, busy, onMove, onRotate, onRetake,
           {page.rotation !== 0 ? (
             <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
               {`Rotated ${page.rotation}°`}
+            </Text>
+          ) : null}
+          {page.cropPercent > 0 ? (
+            <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+              {`Cropped ${page.cropPercent}%`}
             </Text>
           ) : null}
           {count === 1 ? (

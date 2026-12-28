@@ -1,3 +1,4 @@
+import { Image } from 'react-native';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import type { Action } from 'expo-image-manipulator';
 
@@ -31,12 +32,32 @@ const QUALITY_COMPRESS: Record<PdfQuality, number> = {
  */
 export async function processForPdf(
   uri: string,
-  opts: { quality: PdfQuality; rotation?: number },
+  opts: { quality: PdfQuality; rotation?: number; cropPercent?: number },
 ): Promise<ProcessedImage> {
   const actions: Action[] = [];
   const rotation = ((opts.rotation ?? 0) % 360 + 360) % 360;
   if (rotation !== 0) {
     actions.push({ rotate: rotation });
+  }
+  const crop = opts.cropPercent ?? 0;
+  if (crop > 0) {
+    try {
+      const size = await new Promise<{ width: number; height: number }>((resolve, reject) => {
+        Image.getSize(uri, (w, h) => resolve({ width: w, height: h }), reject);
+      });
+      const insetX = Math.floor((size.width * crop) / 100);
+      const insetY = Math.floor((size.height * crop) / 100);
+      actions.push({
+        crop: {
+          originX: insetX,
+          originY: insetY,
+          width: size.width - insetX * 2,
+          height: size.height - insetY * 2,
+        },
+      });
+    } catch {
+      // Crop is best-effort; fall through with the uncropped image.
+    }
   }
   if (opts.quality !== 'original') {
     actions.push({ resize: { width: QUALITY_WIDTH[opts.quality] } });
