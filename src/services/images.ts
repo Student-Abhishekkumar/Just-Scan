@@ -1,6 +1,21 @@
 import { Image } from 'react-native';
+import { File, Paths } from 'expo-file-system';
+import * as jpeg from 'jpeg-js';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import type { Action } from 'expo-image-manipulator';
+import { applyPixelFilter, type PageFilter } from '@/services/pixelFilter';
+
+export type { PageFilter };
+
+async function applyJpegFilter(uri: string, filter: PageFilter): Promise<ProcessedImage> {
+  const raw = await new File(uri).bytes();
+  const decoded = jpeg.decode(raw, { useTArray: true });
+  const pixels = applyPixelFilter(new Uint8Array(decoded.data), filter);
+  const encoded = jpeg.encode({ width: decoded.width, height: decoded.height, data: pixels }, 88);
+  const out = new File(Paths.cache, `filtered-${Date.now()}.jpg`);
+  await out.write(encoded.data);
+  return { uri: out.uri, width: decoded.width, height: decoded.height };
+}
 
 export type PdfQuality = 'small' | 'medium' | 'original';
 export type PageSize = 'a4' | 'letter' | 'fit';
@@ -32,7 +47,7 @@ const QUALITY_COMPRESS: Record<PdfQuality, number> = {
  */
 export async function processForPdf(
   uri: string,
-  opts: { quality: PdfQuality; rotation?: number; cropPercent?: number },
+  opts: { quality: PdfQuality; rotation?: number; cropPercent?: number; filter?: PageFilter },
 ): Promise<ProcessedImage> {
   const actions: Action[] = [];
   const rotation = ((opts.rotation ?? 0) % 360 + 360) % 360;
@@ -66,7 +81,15 @@ export async function processForPdf(
     compress: QUALITY_COMPRESS[opts.quality],
     format: SaveFormat.JPEG,
   });
-  return { uri: result.uri, width: result.width, height: result.height };
+  const processed: ProcessedImage = { uri: result.uri, width: result.width, height: result.height };
+  if (opts.filter && opts.filter !== 'none') {
+    try {
+      return await applyJpegFilter(processed.uri, opts.filter);
+    } catch {
+      return processed;
+    }
+  }
+  return processed;
 }
 
 export async function makeThumbnail(uri: string, rotation = 0): Promise<ProcessedImage> {

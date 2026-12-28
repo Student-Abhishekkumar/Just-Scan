@@ -15,11 +15,12 @@ interface Props {
   onMove: (id: string, dir: -1 | 1) => void;
   onRotate: (id: string) => void;
   onCrop: (id: string) => void;
+  onFilter: (id: string) => void;
   onRetake: (id: string) => void;
   onDelete: (id: string) => void;
 }
 
-export function PageCard({ page, index, count, busy, onMove, onRotate, onCrop, onRetake, onDelete }: Props) {
+export function PageCard({ page, index, count, busy, onMove, onRotate, onCrop, onFilter, onRetake, onDelete }: Props) {
   const theme = useTheme();
   const pageNum = index + 1;
 
@@ -51,6 +52,13 @@ export function PageCard({ page, index, count, busy, onMove, onRotate, onCrop, o
       a11y: `Crop page ${pageNum} of ${count}${page.cropPercent ? `, currently ${page.cropPercent} percent from each edge` : ''}`,
       disabled: busy,
       onPress: () => onCrop(page.id),
+    },
+    {
+      icon: 'contrast',
+      label: page.filter === 'gray' ? 'Gray' : page.filter === 'bw' ? 'B&W' : 'Filter',
+      a11y: `Filter page ${pageNum} of ${count}${page.filter !== 'none' ? `, currently ${page.filter === 'gray' ? 'grayscale' : 'black and white'}` : ''}`,
+      disabled: busy,
+      onPress: () => onFilter(page.id),
     },
     {
       icon: 'camera-retake-outline',

@@ -27,6 +27,7 @@ export interface DocumentRow {
   ocr_text: string;
   folder_id: string | null;
   is_favorite: number;
+  deleted_at: number | null;
 }
 
 export interface FolderRow {
@@ -44,6 +45,7 @@ export interface PageRow {
   rotation: number;
   ocr_text: string;
   crop_percent: number;
+  filter: string;
 }
 
 let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
@@ -122,6 +124,18 @@ export function getDb(): Promise<SQLite.SQLiteDatabase> {
         }
         await db.execAsync('PRAGMA user_version = 2;');
       }
+      if (version < 3) {
+        // Additive-only v3: trash (soft delete) + per-page filter.
+        const docCols3 = await db.getAllAsync<{ name: string }>("PRAGMA table_info('documents');");
+        if (!new Set(docCols3.map((c) => c.name)).has('deleted_at')) {
+          await db.execAsync('ALTER TABLE documents ADD COLUMN deleted_at INTEGER;');
+        }
+        const pageCols3 = await db.getAllAsync<{ name: string }>("PRAGMA table_info('pages');");
+        if (!new Set(pageCols3.map((c) => c.name)).has('filter')) {
+          await db.execAsync("ALTER TABLE pages ADD COLUMN filter TEXT NOT NULL DEFAULT 'none';");
+        }
+        await db.execAsync('PRAGMA user_version = 3;');
+      }
       dbInstance = db;
       return db;
     })();
@@ -154,7 +168,7 @@ export interface ListFilter {
 }
 
 function filterClause(filter?: ListFilter): { clause: string; params: (string | number)[] } {
-  const parts: string[] = [];
+  const parts: string[] = ['deleted_at IS NULL'];
   const params: (string | number)[] = [];
   if (filter?.favoriteOnly) {
     parts.push('is_favorite = 1');
@@ -295,4 +309,35 @@ export async function setSetting(key: string, value: string): Promise<void> {
     'INSERT INTO settings(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value;',
     [key, value],
   );
+}
+
+/* ---------- Trash (soft delete) ---------- */
+
+export async function listDeletedDocuments(): Promise<DocumentRow[]> {
+  const db = await getDb();
+  return db.getAllAsync<DocumentRow>(
+    'SELECT * FROM documents WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC;',
+  );
+}
+
+export async function softDeleteDocument(id: string): Promise<void> {
+  const db = await getDb();
+  await db.runAsync('UPDATE documents SET deleted_at = ? WHERE id = ?;', [Date.now(), id]);
+}
+
+export async function restoreDocument(id: string): Promise<void> {
+  const db = await getDb();
+  await db.runAsync('UPDATE documents SET deleted_at = NULL, updated_at = ? WHERE id = ?;', [
+    Date.now(),
+    id,
+  ]);
+}
+
+export async function permanentlyDeleteDocument(id: string): Promise<void> {
+  const db = await getDb();
+  await db.withTransactionAsync(async () => {
+    await db.runAsync('DELETE FROM documents_fts WHERE document_id = ?;', [id]);
+    await db.runAsync('DELETE FROM pages WHERE document_id = ?;', [id]);
+    await db.runAsync('DELETE FROM documents WHERE id = ?;', [id]);
+  });
 }

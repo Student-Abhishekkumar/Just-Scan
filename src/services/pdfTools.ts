@@ -1,5 +1,5 @@
 import { File, Paths } from 'expo-file-system';
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { degrees, PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 
 import type { PageSize } from '@/services/images';
 
@@ -191,6 +191,64 @@ export async function protectPdf(pdfUri: string, password: string): Promise<stri
   doc.setEncrypted(password, password);
   await doc.save(stripFileScheme(out.uri));
   return out.uri;
+}
+
+/** Adds a plain text annotation (Latin standard font) to selected pages. */
+export async function addTextAnnotation(
+  pdfUri: string,
+  text: string,
+  opts: { placement: 'bottom-center' | 'top-center'; pages: number[] },
+): Promise<string> {
+  const clean = text.replace(/[^\x20-\x7E]/g, '').trim().slice(0, 90);
+  if (!clean) throw new Error('Only Latin text can be stamped here. Hindi text stays in the app search instead.');
+  const doc = await loadPdf(pdfUri);
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const size = 14;
+  const textWidth = font.widthOfTextAtSize(clean, size);
+  const targets = opts.pages.length ? opts.pages : doc.getPageIndices().map((i) => i + 1);
+  for (const pageNum of targets) {
+    const page = doc.getPage(pageNum - 1);
+    const { width, height } = page.getSize();
+    const x = Math.max(24, (width - textWidth) / 2);
+    const y = opts.placement === 'top-center' ? height - 36 : 28;
+    page.drawText(clean, { x, y, size, font, color: rgb(0.11, 0.17, 0.15), opacity: 0.9 });
+  }
+  return writeTempPdf(await doc.save(), 'annotated');
+}
+
+/** Adds a diagonal repeated watermark text to every page. */
+export async function addWatermark(pdfUri: string, text: string): Promise<string> {
+  const clean = text.replace(/[^\x20-\x7E]/g, '').trim().slice(0, 40).toUpperCase();
+  if (!clean) throw new Error('Watermark text must use Latin letters.');
+  const doc = await loadPdf(pdfUri);
+  const font = await doc.embedFont(StandardFonts.HelveticaBold);
+  for (const page of doc.getPages()) {
+    const { width, height } = page.getSize();
+    for (let y = 80; y < height; y += 180) {
+      for (let x = -40; x < width; x += 320) {
+        page.drawText(clean, {
+          x,
+          y,
+          size: 36,
+          font,
+          color: rgb(0.45, 0.48, 0.52),
+          opacity: 0.16,
+          rotate: degrees(-30),
+        });
+      }
+    }
+  }
+  return writeTempPdf(await doc.save(), 'watermarked');
+}
+
+/** Rotates every page by +90 degrees. */
+export async function rotateAllPages(pdfUri: string): Promise<string> {
+  const doc = await loadPdf(pdfUri);
+  for (const page of doc.getPages()) {
+    const current = page.getRotation().angle;
+    page.setRotation(degrees((current + 90) % 360));
+  }
+  return writeTempPdf(await doc.save(), 'rotated');
 }
 
 export async function isPdfEncrypted(uri: string): Promise<boolean> {

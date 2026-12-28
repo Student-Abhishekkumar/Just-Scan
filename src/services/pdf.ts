@@ -1,7 +1,13 @@
 import { File } from 'expo-file-system';
 import * as Print from 'expo-print';
 
-import { processForPdf, type PageSize, type PdfQuality, type ProcessedImage } from '@/services/images';
+import {
+  processForPdf,
+  type PageFilter,
+  type PageSize,
+  type PdfQuality,
+  type ProcessedImage,
+} from '@/services/images';
 import { buildPdfFromImages } from '@/services/pdfTools';
 
 /**
@@ -26,6 +32,7 @@ export interface PdfBuildOptions {
   pageSize: PageSize;
   rotations?: number[];
   cropPercents?: number[];
+  filters?: PageFilter[];
   onProgress?: (current: number, total: number) => void;
 }
 
@@ -84,6 +91,7 @@ export async function createPdfFromImages(
       quality: opts.quality,
       rotation: opts.rotations?.[i] ?? 0,
       cropPercent: opts.cropPercents?.[i] ?? 0,
+      filter: opts.filters?.[i] ?? 'none',
     });
     processedImages.push(processed);
   }

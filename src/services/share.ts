@@ -1,3 +1,4 @@
+import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 
 /** The only place that opens the system share sheet. */
@@ -15,6 +16,11 @@ export async function sharePdf(pdfUri: string, dialogTitle = 'Share PDF'): Promi
     UTI: '.pdf',
     dialogTitle,
   });
+}
+
+/** Sends a PDF to a printer via the system print flow. */
+export async function printPdf(pdfUri: string): Promise<void> {
+  await Print.printAsync({ uri: pdfUri });
 }
 
 /** Shares a single JPEG page image (viewer "Export page"). */

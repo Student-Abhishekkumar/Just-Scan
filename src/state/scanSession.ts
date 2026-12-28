@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import * as Crypto from 'expo-crypto';
 
-import type { PageSize, PdfQuality } from '@/services/images';
+import type { PageFilter, PageSize, PdfQuality } from '@/services/images';
 
 /**
  * Tiny in-memory store for the scan/edit session.
@@ -16,6 +16,7 @@ export interface SessionPage {
   rotation: number;
   ocrText: string;
   cropPercent: number;
+  filter: PageFilter;
 }
 
 export type SessionStatus = 'editing' | 'adding' | 'importing' | 'retaking' | 'saving' | 'ocr';
@@ -69,7 +70,16 @@ export function useScanSession(): ScanSessionState {
 }
 
 export function newSessionPage(uri: string, thumbUri: string, ocrText = ''): SessionPage {
-  return { id: Crypto.randomUUID(), uri, thumbUri, rotation: 0, ocrText, cropPercent: 0 };
+  return { id: Crypto.randomUUID(), uri, thumbUri, rotation: 0, ocrText, cropPercent: 0, filter: 'none' };
+}
+
+export function nextFilter(current: PageFilter): PageFilter {
+  const order: PageFilter[] = ['none', 'gray', 'bw'];
+  return order[(order.indexOf(current) + 1) % order.length];
+}
+
+export function filterLabel(filter: PageFilter): string {
+  return filter === 'gray' ? 'Grayscale' : filter === 'bw' ? 'Black & white' : 'Filter';
 }
 
 export function nextCrop(current: number): number {
@@ -126,7 +136,9 @@ export const scanSessionActions = {
   replacePage(id: string, uri: string, thumbUri: string) {
     set({
       pages: state.pages.map((p) =>
-        p.id === id ? { ...p, uri, thumbUri, rotation: 0, ocrText: '', cropPercent: 0 } : p,
+        p.id === id
+          ? { ...p, uri, thumbUri, rotation: 0, ocrText: '', cropPercent: 0, filter: 'none' as PageFilter }
+          : p,
       ),
       edited: true,
     });
@@ -181,6 +193,17 @@ export const scanSessionActions = {
           ? `Page cropped ${updated.cropPercent} percent from each edge`
           : 'Page crop removed'
         : '',
+    });
+  },
+  cycleFilterPage(id: string) {
+    const pages = state.pages.map((p) =>
+      p.id === id ? { ...p, filter: nextFilter(p.filter) } : p,
+    );
+    const updated = pages.find((p) => p.id === id);
+    set({
+      pages,
+      edited: true,
+      announcement: updated ? `Page filter ${filterLabel(updated.filter)}` : '',
     });
   },
   setPageOcr(id: string, ocrText: string) {

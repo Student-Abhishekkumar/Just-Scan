@@ -6,12 +6,21 @@ import {
   getDocumentRow,
   getFirstThumbPath,
   getPageRows,
+  listDeletedDocuments as listDeletedRows,
   listDocuments as listDocumentRows,
+  permanentlyDeleteDocument as dbPermanentlyDelete,
+  restoreDocument as dbRestore,
+  softDeleteDocument as dbSoftDelete,
   upsertFts,
   type DocumentRow,
   type SortKey,
 } from '@/db/database';
-import { makeThumbnail, type PageSize, type PdfQuality } from '@/services/images';
+import {
+  makeThumbnail,
+  type PageFilter,
+  type PageSize,
+  type PdfQuality,
+} from '@/services/images';
 import { sanitizeName } from '@/services/suggestedName';
 
 /**
@@ -49,6 +58,7 @@ export interface DocumentDetail extends DocumentSummary {
     rotation: number;
     ocrText: string;
     cropPercent: number;
+    filter: PageFilter;
   }[];
   ocrText: string;
   pdfExists: boolean;
@@ -60,6 +70,7 @@ export interface SavePageInput {
   rotation: number;
   ocrText?: string;
   cropPercent?: number;
+  filter?: PageFilter;
 }
 
 export interface SaveDocumentInput {
@@ -137,6 +148,7 @@ export async function saveDocument(input: SaveDocumentInput): Promise<string> {
     rotation: number;
     ocrText: string;
     cropPercent: number;
+    filter: PageFilter;
   }[] = [];
   for (let i = 0; i < input.pages.length; i++) {
     const page = input.pages[i];
@@ -152,6 +164,7 @@ export async function saveDocument(input: SaveDocumentInput): Promise<string> {
       rotation: page.rotation,
       ocrText: page.ocrText ?? '',
       cropPercent: page.cropPercent ?? 0,
+      filter: page.filter ?? 'none',
     });
   }
 
@@ -166,8 +179,18 @@ export async function saveDocument(input: SaveDocumentInput): Promise<string> {
     for (let i = 0; i < pageRows.length; i++) {
       const p = pageRows[i];
       await db.runAsync(
-        'INSERT INTO pages(id, document_id, position, image_path, thumb_path, rotation, ocr_text, crop_percent) VALUES (?, ?, ?, ?, ?, ?, ?, ?);',
-        [p.id, id, i, p.relative, p.thumbRelative, p.rotation, p.ocrText, p.cropPercent ?? 0],
+        'INSERT INTO pages(id, document_id, position, image_path, thumb_path, rotation, ocr_text, crop_percent, filter) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);',
+        [
+          p.id,
+          id,
+          i,
+          p.relative,
+          p.thumbRelative,
+          p.rotation,
+          p.ocrText,
+          p.cropPercent ?? 0,
+          p.filter ?? 'none',
+        ],
       );
     }
     await upsertFts(db, id, name, ocrText);
@@ -227,6 +250,7 @@ export async function getDocument(id: string): Promise<DocumentDetail | null> {
       rotation: p.rotation,
       ocrText: p.ocr_text,
       cropPercent: p.crop_percent ?? 0,
+      filter: (p.filter as PageFilter) ?? 'none',
     })),
   };
 }
@@ -251,18 +275,89 @@ export async function renameDocument(id: string, name: string): Promise<void> {
   });
 }
 
+/**
+ * Soft delete: moves the document to Trash (recoverable in
+ * Settings). Files stay on disk until permanent deletion.
+ */
 export async function deleteDocument(id: string): Promise<void> {
-  const db = await getDb();
-  await db.withTransactionAsync(async () => {
-    await db.runAsync('DELETE FROM documents_fts WHERE document_id = ?;', [id]);
-    await db.runAsync('DELETE FROM pages WHERE document_id = ?;', [id]);
-    await db.runAsync('DELETE FROM documents WHERE id = ?;', [id]);
-  });
+  await dbSoftDelete(id);
+}
+
+export async function restoreDeletedDocument(id: string): Promise<void> {
+  await dbRestore(id);
+}
+
+export async function permanentlyDeleteDocument(id: string): Promise<void> {
+  await dbPermanentlyDelete(id);
   try {
     docDir(id).delete();
   } catch {
     // Files may already be gone; DB is the source of truth.
   }
+}
+
+export async function listDeletedDocuments(): Promise<DocumentSummary[]> {
+  const rows = await listDeletedRows();
+  const summaries: DocumentSummary[] = [];
+  for (const row of rows) {
+    summaries.push(await toSummary(row));
+  }
+  return summaries;
+}
+
+/** Duplicates a document (files copied to a new folder, new DB row). */
+export async function duplicateDocument(id: string): Promise<string> {
+  const source = await getDocument(id);
+  if (!source) throw new Error('Document not found.');
+  const newId = Crypto.randomUUID();
+  const destDir = docDir(newId);
+  new Directory(destDir, 'pages').create({ intermediates: true });
+  new Directory(destDir, 'thumbs').create({ intermediates: true });
+  await copyTo(source.pdfUri, new File(destDir, 'document.pdf'));
+  for (let i = 0; i < source.pages.length; i++) {
+    await copyTo(source.pages[i].uri, new File(destDir, `pages/${pageFileName(i)}`));
+    await copyTo(source.pages[i].thumbUri, new File(destDir, `thumbs/${pageFileName(i)}`));
+  }
+  const name = `${source.name} (copy)`;
+  const now = Date.now();
+  const db = await getDb();
+  await db.withTransactionAsync(async () => {
+    await db.runAsync(
+      'INSERT INTO documents(id, name, created_at, updated_at, pdf_path, page_count, quality, page_size, ocr_text, folder_id, is_favorite) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);',
+      [
+        newId,
+        name,
+        now,
+        now,
+        'document.pdf',
+        source.pageCount,
+        source.quality,
+        source.pageSize,
+        source.ocrText,
+        source.folderId,
+        source.isFavorite ? 1 : 0,
+      ],
+    );
+    for (let i = 0; i < source.pages.length; i++) {
+      const p = source.pages[i];
+      await db.runAsync(
+        'INSERT INTO pages(id, document_id, position, image_path, thumb_path, rotation, ocr_text, crop_percent, filter) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);',
+        [
+          Crypto.randomUUID(),
+          newId,
+          i,
+          `pages/${pageFileName(i)}`,
+          `thumbs/${pageFileName(i)}`,
+          p.rotation,
+          p.ocrText,
+          p.cropPercent,
+          p.filter,
+        ],
+      );
+    }
+    await upsertFts(db, newId, name, source.ocrText);
+  });
+  return newId;
 }
 
 /**
@@ -305,7 +400,7 @@ export async function updateDocumentPages(
     await db.runAsync('DELETE FROM pages WHERE document_id = ?;', [id]);
     for (let i = 0; i < pages.length; i++) {
       await db.runAsync(
-        'INSERT INTO pages(id, document_id, position, image_path, thumb_path, rotation, ocr_text, crop_percent) VALUES (?, ?, ?, ?, ?, ?, ?, ?);',
+        'INSERT INTO pages(id, document_id, position, image_path, thumb_path, rotation, ocr_text, crop_percent, filter) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);',
         [
           Crypto.randomUUID(),
           id,
@@ -315,6 +410,7 @@ export async function updateDocumentPages(
           pages[i].rotation,
           pages[i].ocrText ?? '',
           pages[i].cropPercent ?? 0,
+          pages[i].filter ?? 'none',
         ],
       );
     }
@@ -488,6 +584,7 @@ export async function compressDocument(id: string): Promise<void> {
       pageSize: detail.pageSize,
       rotations: detail.pages.map((p) => p.rotation),
       cropPercents: detail.pages.map((p) => p.cropPercent),
+      filters: detail.pages.map((p) => p.filter),
     },
   );
   await replaceDocumentPdf(id, pdfUri);

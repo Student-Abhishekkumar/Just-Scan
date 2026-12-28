@@ -1,7 +1,7 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import { unzip, zip } from 'react-native-zip-archive';
 
-import { closeDb, getDb } from '@/db/database';
+import { closeDb, getDb, setSetting } from '@/db/database';
 
 /**
  * Backup = one ZIP containing manifest.json + justscan.db +
@@ -77,7 +77,50 @@ export async function shareBackup(): Promise<string> {
     UTI: '.zip',
     dialogTitle: 'Share backup',
   });
+  await setSetting('last_backup_at', String(Date.now())).catch(() => undefined);
   return zipUri;
+}
+
+/** Zips the selected documents' PDFs into one archive and shares it. */
+export async function shareSelectedZip(
+  items: { name: string; pdfUri: string }[],
+): Promise<void> {
+  if (items.length === 0) throw new Error('No documents selected.');
+  const stamp = Date.now();
+  const staging = new Directory(Paths.cache, `batch-${stamp}`);
+  staging.create({ intermediates: true });
+  const used = new Map<string, number>();
+  for (const item of items) {
+    const base = item.name.replace(/[\\/:*?"<>|]/g, '-').trim() || 'document';
+    const n = (used.get(base) ?? 0) + 1;
+    used.set(base, n);
+    const fileName = n > 1 ? `${base} (${n}).pdf` : `${base}.pdf`;
+    await new File(item.pdfUri).copy(new File(staging, fileName), { overwrite: true });
+  }
+  const target = new File(Paths.cache, `justscan-selected-${stamp}.zip`);
+  await zip(pathOf(staging.uri), pathOf(target.uri));
+  const { isAvailableAsync, shareAsync } = await import('expo-sharing');
+  if (!(await isAvailableAsync())) {
+    throw new Error('Sharing is not available on this device.');
+  }
+  await shareAsync(target.uri, {
+    mimeType: 'application/zip',
+    UTI: '.zip',
+    dialogTitle: 'Share documents',
+  });
+}
+
+/** Deletes everything in the app cache directory. Returns entries removed. */
+export async function clearCache(): Promise<number> {
+  const cache = Paths.cache;
+  let removed = 0;
+  for (const entry of cache.list()) {
+    try {
+      entry.delete();
+      removed++;
+    } catch {}
+  }
+  return removed;
 }
 
 async function readManifest(dir: Directory): Promise<BackupManifest> {

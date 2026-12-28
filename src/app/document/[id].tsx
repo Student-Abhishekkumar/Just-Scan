@@ -11,12 +11,14 @@ import {
   IconButton,
   Menu,
   Portal,
+  SegmentedButtons,
   Snackbar,
   Surface,
   Text,
   TextInput,
   useTheme,
 } from 'react-native-paper';
+import * as Clipboard from 'expo-clipboard';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -25,6 +27,7 @@ import { PdfViewer } from '@/components/document/PdfViewer';
 import {
   compressDocument,
   deleteDocument,
+  duplicateDocument,
   getDocument,
   getFolders,
   listDocuments,
@@ -38,11 +41,14 @@ import {
   type DocumentSummary,
 } from '@/services/documents';
 import {
+  addTextAnnotation,
+  addWatermark,
   isPdfEncrypted,
   makeSearchable,
   protectPdf,
+  rotateAllPages,
 } from '@/services/pdfTools';
-import { shareImage, sharePdf } from '@/services/share';
+import { printPdf, shareImage, sharePdf } from '@/services/share';
 import { radius, spacing } from '@/theme/paperTheme';
 
 type LoadState = 'loading' | 'ready' | 'missing' | 'corrupt' | 'empty' | 'notfound';
@@ -86,6 +92,10 @@ export default function DocumentScreen() {
   const [mergeOpen, setMergeOpen] = useState(false);
   const [mergeCandidates, setMergeCandidates] = useState<DocumentSummary[]>([]);
   const [mergeSelected, setMergeSelected] = useState<string[]>([]);
+  const [textDialog, setTextDialog] = useState<'annotate' | 'watermark' | 'read' | null>(null);
+  const [annotationText, setAnnotationText] = useState('');
+  const [annotationPlacement, setAnnotationPlacement] = useState<'bottom-center' | 'top-center'>('bottom-center');
+  const [annotationScope, setAnnotationScope] = useState<'current' | 'all'>('current');
 
   const load = useCallback(async () => {
     try {
@@ -281,6 +291,62 @@ export default function DocumentScreen() {
     setLoadState('ready');
   };
 
+  const onDuplicate = () =>
+    runBusy('duplicate', async () => {
+      if (!doc) return;
+      const newId = await duplicateDocument(doc.id);
+      router.replace(`/document/${newId}`);
+    }, 'Document duplicated');
+
+  const onPrint = () =>
+    runBusy('print', async () => {
+      if (!doc) return;
+      await printPdf(doc.pdfUri);
+    });
+
+  const onRotateAll = () =>
+    runBusy('rotate', async () => {
+      if (!doc) return;
+      const uri = await rotateAllPages(doc.pdfUri);
+      await replaceDocumentPdf(doc.id, uri);
+      setRetryKey((k) => k + 1);
+    }, 'All pages rotated 90°');
+
+  const onAnnotateConfirm = () =>
+    runBusy('annotate', async () => {
+      if (!doc) return;
+      const uri = await addTextAnnotation(doc.pdfUri, annotationText, {
+        placement: annotationPlacement,
+        pages: annotationScope === 'current' ? [currentPage] : [],
+      });
+      await replaceDocumentPdf(doc.id, uri);
+      setTextDialog(null);
+      setAnnotationText('');
+      setRetryKey((k) => k + 1);
+    }, 'Text added to PDF');
+
+  const onWatermarkConfirm = () =>
+    runBusy('watermark', async () => {
+      if (!doc) return;
+      const uri = await addWatermark(doc.pdfUri, annotationText);
+      await replaceDocumentPdf(doc.id, uri);
+      setTextDialog(null);
+      setAnnotationText('');
+      setRetryKey((k) => k + 1);
+    }, 'Watermark added');
+
+  const onCopyOcrText = async () => {
+    const text = doc?.pages.length
+      ? doc.pages.map((p) => p.ocrText).filter(Boolean).join('\n\n')
+      : (doc?.ocrText ?? '');
+    if (!text.trim()) {
+      setSnackbar('No extracted text for this document yet.');
+      return;
+    }
+    await Clipboard.setStringAsync(text);
+    setSnackbar('Text copied');
+  };
+
   const handlePdfError = async () => {
     if (doc && !pdfPassword) {
       const encrypted = await isPdfEncrypted(doc.pdfUri).catch(() => false);
@@ -421,6 +487,62 @@ export default function DocumentScreen() {
               setPw1('');
               setPw2('');
               setPasswordDialog('protect');
+            }}
+          />
+          <Menu.Item
+            leadingIcon="content-copy"
+            title="Duplicate"
+            disabled={!isReady || busy}
+            onPress={() => {
+              setMenuOpen(false);
+              onDuplicate();
+            }}
+          />
+          <Menu.Item
+            leadingIcon="printer"
+            title="Print"
+            disabled={!isReady || busy}
+            onPress={() => {
+              setMenuOpen(false);
+              onPrint();
+            }}
+          />
+          <Menu.Item
+            leadingIcon="rotate-right"
+            title="Rotate all pages 90°"
+            disabled={!isReady || busy}
+            onPress={() => {
+              setMenuOpen(false);
+              onRotateAll();
+            }}
+          />
+          <Menu.Item
+            leadingIcon="note-text-outline"
+            title="Read extracted text"
+            disabled={!isReady || busy}
+            onPress={() => {
+              setMenuOpen(false);
+              setTextDialog('read');
+            }}
+          />
+          <Menu.Item
+            leadingIcon="alpha-a-box-outline"
+            title="Add text"
+            disabled={!isReady || busy}
+            onPress={() => {
+              setMenuOpen(false);
+              setAnnotationText('');
+              setTextDialog('annotate');
+            }}
+          />
+          <Menu.Item
+            leadingIcon="watermark"
+            title="Add watermark"
+            disabled={!isReady || busy}
+            onPress={() => {
+              setMenuOpen(false);
+              setAnnotationText('');
+              setTextDialog('watermark');
             }}
           />
           <Divider />
@@ -617,6 +739,87 @@ export default function DocumentScreen() {
         </Dialog>
       </Portal>
 
+      <Portal>
+        <Dialog visible={textDialog !== null} onDismiss={() => setTextDialog(null)}>
+          <Dialog.Title>
+            {textDialog === 'annotate'
+              ? 'Add text to PDF'
+              : textDialog === 'watermark'
+                ? 'Add watermark'
+                : 'Extracted text'}
+          </Dialog.Title>
+          <Dialog.Content>
+            {textDialog === 'read' ? (
+              <Text variant="bodyMedium" style={styles.readText}>
+                {(doc?.pages.length
+                  ? doc.pages.map((p) => p.ocrText).filter(Boolean).join('\n\n')
+                  : doc?.ocrText) || 'No extracted text yet. Scanned documents get text automatically after saving.'}
+              </Text>
+            ) : (
+              <>
+                <TextInput
+                  mode="outlined"
+                  label={textDialog === 'watermark' ? 'Watermark text' : 'Text to add'}
+                  value={annotationText}
+                  onChangeText={setAnnotationText}
+                  autoFocus
+                  accessibilityLabel={textDialog === 'watermark' ? 'Watermark text' : 'Annotation text'}
+                />
+                {textDialog === 'annotate' ? (
+                  <>
+                    <Text variant="titleSmall" style={{ marginTop: 12 }}>
+                      Position
+                    </Text>
+                    <SegmentedButtons
+                      value={annotationPlacement}
+                      onValueChange={(v) => setAnnotationPlacement(v as 'bottom-center' | 'top-center')}
+                      buttons={[
+                        { value: 'bottom-center', label: 'Bottom' },
+                        { value: 'top-center', label: 'Top' },
+                      ]}
+                    />
+                    <Text variant="titleSmall" style={{ marginTop: 12 }}>
+                      Pages
+                    </Text>
+                    <SegmentedButtons
+                      value={annotationScope}
+                      onValueChange={(v) => setAnnotationScope(v as 'current' | 'all')}
+                      buttons={[
+                        { value: 'current', label: `Page ${currentPage}` },
+                        { value: 'all', label: 'All pages' },
+                      ]}
+                    />
+                    <Text variant="bodySmall" style={{ opacity: 0.7, marginTop: 8 }}>
+                      Latin letters only for stamped text. Hindi remains searchable inside the app.
+                    </Text>
+                  </>
+                ) : (
+                  <Text variant="bodySmall" style={{ opacity: 0.7, marginTop: 8 }}>
+                    Printed diagonally across every page.
+                  </Text>
+                )}
+              </>
+            )}
+          </Dialog.Content>
+          <Dialog.Actions>
+            <Button onPress={() => setTextDialog(null)}>Close</Button>
+            {textDialog === 'read' ? (
+              <Button mode="contained" icon="content-copy" onPress={onCopyOcrText}>
+                Copy text
+              </Button>
+            ) : (
+              <Button
+                mode="contained"
+                disabled={!annotationText.trim()}
+                loading={busyAction === 'annotate' || busyAction === 'watermark'}
+                onPress={textDialog === 'annotate' ? onAnnotateConfirm : onWatermarkConfirm}>
+                {textDialog === 'annotate' ? 'Add text' : 'Add watermark'}
+              </Button>
+            )}
+          </Dialog.Actions>
+        </Dialog>
+      </Portal>
+
       <RenameDialog
         key={doc?.id ?? 'none'}
         visible={renameOpen}
@@ -694,6 +897,9 @@ const styles = StyleSheet.create({
   viewerArea: {
     flex: 1,
     backgroundColor: '#212121',
+  },
+  readText: {
+    maxHeight: 320,
   },
   bottomBar: {
     flexDirection: 'row',

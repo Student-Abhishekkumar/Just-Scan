@@ -8,7 +8,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import { Card, Divider, IconButton, Menu, Text, useTheme } from 'react-native-paper';
+import { Card, Checkbox, Divider, IconButton, Menu, Text, useTheme } from 'react-native-paper';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 
 import type { DocumentSummary } from '@/services/documents';
@@ -31,6 +31,8 @@ interface Props {
   onDelete: (doc: DocumentSummary) => void;
   onToggleFavorite: (doc: DocumentSummary) => void;
   onMoveFolder: (doc: DocumentSummary) => void;
+  selectionMode?: boolean;
+  selected?: boolean;
 }
 
 export const DocumentCard = memo(function DocumentCard({
@@ -42,6 +44,8 @@ export const DocumentCard = memo(function DocumentCard({
   onDelete,
   onToggleFavorite,
   onMoveFolder,
+  selectionMode = false,
+  selected = false,
 }: Props) {
   const theme = useTheme();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -73,6 +77,9 @@ export const DocumentCard = memo(function DocumentCard({
       accessibilityLabel={`Open ${doc.name}, ${doc.pageCount} pages, scanned ${formatDate(doc.createdAt)}`}
       accessibilityHint="Opens the document">
       <Card.Content style={styles.content}>
+        {selectionMode ? (
+          <Checkbox status={selected ? 'checked' : 'unchecked'} />
+        ) : null}
         {doc.thumbnailUri ? (
           <Image
             source={{ uri: doc.thumbnailUri }}

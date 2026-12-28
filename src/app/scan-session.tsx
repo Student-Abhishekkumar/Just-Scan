@@ -175,6 +175,7 @@ export default function ScanSessionScreen() {
           pageSize: session.pageSize,
           rotations: session.pages.map((p) => p.rotation),
           cropPercents: session.pages.map((p) => p.cropPercent),
+          filters: session.pages.map((p) => p.filter),
           edited: session.edited,
           onProgress: (current, total) =>
             scanSessionActions.setProgress(`Creating PDF — page ${current} of ${total}`),
@@ -188,6 +189,7 @@ export default function ScanSessionScreen() {
           rotation: p.rotation,
           ocrText: p.ocrText,
           cropPercent: p.cropPercent,
+          filter: p.filter,
         })),
         pdfUri,
         quality: session.quality,
@@ -305,6 +307,7 @@ export default function ScanSessionScreen() {
               onMove={scanSessionActions.movePage}
               onRotate={scanSessionActions.rotatePage}
               onCrop={scanSessionActions.cycleCropPage}
+              onFilter={scanSessionActions.cycleFilterPage}
               onRetake={onRetake}
               onDelete={onDelete}
             />

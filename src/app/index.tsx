@@ -7,6 +7,7 @@ import {
   Button,
   Chip,
   FAB,
+  IconButton,
   Menu,
   Searchbar,
   Snackbar,
@@ -23,19 +24,21 @@ import {
   FolderPickerDialog,
   RenameDialog,
 } from '@/components/ConfirmDialogs';
-import type { SortKey } from '@/db/database';
+import { getSetting, type SortKey } from '@/db/database';
 import {
   addFolder,
   deleteDocument,
   getFolders,
   importPdfDocument,
   listDocuments,
+  mergeDocuments,
   moveToFolder,
   renameDocument,
   toggleFavorite,
   type DocumentSummary,
 } from '@/services/documents';
 import { pickPdfDocument } from '@/services/gallery';
+import { shareBackup, shareSelectedZip } from '@/services/backup';
 import { makeThumbnail } from '@/services/images';
 import { scanDocument, ScannerUnavailableError } from '@/services/scanner';
 import { sharePdf } from '@/services/share';
@@ -74,8 +77,11 @@ export default function HomeScreen() {
   const [folderId, setFolderId] = useState<string | null>(null);
   const [folderDialogOpen, setFolderDialogOpen] = useState(false);
   const [moveTarget, setMoveTarget] = useState<DocumentSummary | null>(null);
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [snackbar, setSnackbar] = useState<string | null>(null);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
+  const [backupReminder, setBackupReminder] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -97,6 +103,11 @@ export default function HomeScreen() {
       });
       setDocs(result);
       setFolders(await getFolders());
+      const lastBackup = await getSetting('last_backup_at').catch(() => null);
+      setBackupReminder(
+        result.length > 0 &&
+          (!lastBackup || Date.now() - Number(lastBackup) > 30 * 24 * 60 * 60 * 1000),
+      );
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load documents.');
@@ -235,8 +246,95 @@ export default function HomeScreen() {
   const searching = query.trim().length > 0;
   const filtered = searching || favOnly || folderId !== null;
 
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const exitSelectMode = () => {
+    setSelectMode(false);
+    setSelectedIds([]);
+  };
+
+  const selectedDocs = docs.filter((d) => selectedIds.includes(d.id));
+
+  const onBatchShareZip = async () => {
+    setBusyId('batch');
+    try {
+      await shareSelectedZip(selectedDocs.map((d) => ({ name: d.name, pdfUri: d.pdfUri })));
+    } catch (e) {
+      setSnackbar(e instanceof Error ? e.message : 'Could not share the ZIP.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const onBatchMerge = async () => {
+    setBusyId('batch');
+    try {
+      const newId = await mergeDocuments(selectedIds, 'Merged documents');
+      exitSelectMode();
+      router.push(`/document/${newId}`);
+    } catch (e) {
+      setSnackbar(e instanceof Error ? e.message : 'Could not merge documents.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const onBatchFavorite = async () => {
+    setBusyId('batch');
+    try {
+      for (const d of selectedDocs) {
+        if (!d.isFavorite) await toggleFavorite(d.id, true);
+      }
+      exitSelectMode();
+      await load();
+    } catch (e) {
+      setSnackbar(e instanceof Error ? e.message : 'Could not update favorites.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const onBatchDelete = async () => {
+    setBusyId('batch');
+    try {
+      for (const d of selectedDocs) {
+        await deleteDocument(d.id);
+      }
+      exitSelectMode();
+      setSnackbar('Moved to Trash');
+      await load();
+    } catch (e) {
+      setSnackbar(e instanceof Error ? e.message : 'Could not delete documents.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
+      {backupReminder ? (
+        <Banner
+          visible
+          icon="backup-restore"
+          actions={[
+            {
+              label: 'Export now',
+              onPress: async () => {
+                try {
+                  await shareBackup();
+                  setBackupReminder(false);
+                } catch (e) {
+                  setSnackbar(e instanceof Error ? e.message : 'Backup export failed.');
+                }
+              },
+            },
+            { label: 'Later', onPress: () => setBackupReminder(false) },
+          ]}>
+          You have documents but no recent backup. Export one ZIP backup to keep them safe.
+        </Banner>
+      ) : null}
       {updateInfo ? (
         <Banner
           visible
@@ -281,6 +379,14 @@ export default function HomeScreen() {
                 ? `${docs.length} result${docs.length === 1 ? '' : 's'} for “${query.trim()}”`
                 : `${docs.length} document${docs.length === 1 ? '' : 's'}`}
             </Text>
+            <View style={styles.sortActions}>
+              <IconButton
+                icon="checkbox-multiple-outline"
+                size={20}
+                iconColor={selectMode ? theme.colors.primary : theme.colors.onSurfaceVariant}
+                accessibilityLabel={selectMode ? 'Exit selection mode' : 'Select multiple documents'}
+                onPress={() => (selectMode ? exitSelectMode() : setSelectMode(true))}
+              />
             <Menu
               visible={sortOpen}
               onDismiss={() => setSortOpen(false)}
@@ -308,6 +414,7 @@ export default function HomeScreen() {
                 />
               ))}
             </Menu>
+            </View>
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsRow}>
             <Chip
@@ -433,7 +540,9 @@ export default function HomeScreen() {
             <DocumentCard
               doc={item}
               index={index}
-              onOpen={(d) => router.push(`/document/${d.id}`)}
+              selectionMode={selectMode}
+              selected={selectedIds.includes(item.id)}
+              onOpen={(d) => (selectMode ? toggleSelect(d.id) : router.push(`/document/${d.id}`))}
               onShare={onShare}
               onRename={(d) => setRenameTarget(d)}
               onDelete={(d) => setDeleteTarget(d)}
@@ -444,7 +553,32 @@ export default function HomeScreen() {
         />
       )}
 
-      {!loading && !error && docs.length > 0 ? (
+      {selectMode ? (
+        <View style={[styles.batchBar, { backgroundColor: theme.colors.surface }]}>
+          <Text variant="labelLarge" style={styles.batchCount}>
+            {`${selectedIds.length} selected`}
+          </Text>
+          <Button compact icon="archive-arrow-up-outline" disabled={selectedIds.length === 0 || busyId === 'batch'} onPress={onBatchShareZip}>
+            ZIP
+          </Button>
+          <Button compact icon="merge" disabled={selectedIds.length < 2 || busyId === 'batch'} onPress={onBatchMerge}>
+            Merge
+          </Button>
+          <Button compact icon="star-outline" disabled={selectedIds.length === 0 || busyId === 'batch'} onPress={onBatchFavorite}>
+            Favorite
+          </Button>
+          <Button
+            compact
+            icon="trash-can-outline"
+            textColor={theme.colors.error}
+            disabled={selectedIds.length === 0 || busyId === 'batch'}
+            onPress={onBatchDelete}>
+            Trash
+          </Button>
+        </View>
+      ) : null}
+
+      {!loading && !error && docs.length > 0 && !selectMode ? (
         <Animated.View
           entering={FadeInUp.duration(220).reduceMotion(ReduceMotion.System)}
           style={styles.fabWrap}>
@@ -507,6 +641,27 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     minHeight: 36,
+  },
+  sortActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  batchBar: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: '#D8D2C4',
+    elevation: 4,
+  },
+  batchCount: {
+    marginLeft: spacing.sm,
   },
   chipsRow: {
     gap: spacing.sm,

@@ -21,7 +21,7 @@ import { makeThumbnail, type PageSize, type PdfQuality } from '@/services/images
 import { recognizePage } from '@/services/ocr';
 import { createPdfFromImages } from '@/services/pdf';
 import { scanDocument, ScannerUnavailableError } from '@/services/scanner';
-import { nextCrop, type SessionPage } from '@/state/scanSession';
+import { nextCrop, nextFilter, type SessionPage } from '@/state/scanSession';
 import * as Crypto from 'expo-crypto';
 import { spacing } from '@/theme/paperTheme';
 
@@ -68,6 +68,7 @@ export default function EditDocumentScreen() {
             rotation: p.rotation,
             ocrText: p.ocrText,
             cropPercent: p.cropPercent,
+            filter: p.filter,
           })),
         );
         setStatus('editing');
@@ -128,6 +129,12 @@ export default function EditDocumentScreen() {
     );
   }, []);
 
+  const cycleFilter = useCallback((pageId: string) => {
+    setPages((prev) =>
+      prev.map((p) => (p.id === pageId ? { ...p, filter: nextFilter(p.filter) } : p)),
+    );
+  }, []);
+
   const cycleCrop = useCallback((pageId: string) => {
     setPages((prev) =>
       prev.map((p) => (p.id === pageId ? { ...p, cropPercent: nextCrop(p.cropPercent) } : p)),
@@ -157,6 +164,7 @@ export default function EditDocumentScreen() {
         rotation: 0,
         ocrText: '',
         cropPercent: 0,
+        filter: 'none' as const,
       });
     }
     setPages((prev) => [...prev, ...added]);
@@ -196,7 +204,9 @@ export default function EditDocumentScreen() {
       const thumb = await makeThumbnail(uri).catch(() => ({ uri }));
       setPages((prev) =>
         prev.map((p) =>
-          p.id === pageId ? { ...p, uri, thumbUri: thumb.uri, rotation: 0, ocrText: '', cropPercent: 0 } : p,
+          p.id === pageId
+            ? { ...p, uri, thumbUri: thumb.uri, rotation: 0, ocrText: '', cropPercent: 0, filter: 'none' as const }
+            : p,
         ),
       );
     } catch (e) {
@@ -220,6 +230,7 @@ export default function EditDocumentScreen() {
           pageSize,
           rotations: pages.map((p) => p.rotation),
           cropPercents: pages.map((p) => p.cropPercent),
+          filters: pages.map((p) => p.filter),
           onProgress: (current, total) => setProgress(`Creating PDF — page ${current} of ${total}`),
         },
       );
@@ -231,6 +242,7 @@ export default function EditDocumentScreen() {
           rotation: p.rotation,
           ocrText: p.ocrText,
           cropPercent: p.cropPercent,
+          filter: p.filter,
         })),
         pdfUri,
         quality,
@@ -302,6 +314,7 @@ export default function EditDocumentScreen() {
             onMove={movePage}
             onRotate={rotatePage}
             onCrop={cycleCrop}
+            onFilter={cycleFilter}
             onRetake={onRetake}
             onDelete={deletePage}
           />

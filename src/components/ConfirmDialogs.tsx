@@ -176,7 +176,7 @@ export function DeleteDialog({
         <Dialog.Title>Delete this document?</Dialog.Title>
         <Dialog.Content>
           <Text variant="bodyMedium">
-            {`“${documentName}” and its ${pageCount} page${pageCount === 1 ? '' : 's'} will be permanently deleted from this device. This can't be undone.`}
+            {`“${documentName}” and its ${pageCount} page${pageCount === 1 ? '' : 's'} will move to Trash. You can restore it from Settings, or delete it forever there.`}
           </Text>
         </Dialog.Content>
         <Dialog.Actions>
