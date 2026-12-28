@@ -449,3 +449,40 @@ New-Architecture directory check (known dormant upstream);
 grayscale filter and no-Play-Services fallback camera remain
 V1.5 per the gap analysis; `fit` page size derives from the
 first page (single-size `expo-print` limitation).
+
+## Advanced features status (28 Dec 2026, commit `d30eb51`)
+
+Implemented in code, verified by tsc/lint/doctor/Jest (16 tests)
+and the test.5 release build; **on-device verification pending**
+for each item below (especially doko encryption and OCR runtime):
+
+- No artificial page limit: gallery selection is unlimited and
+  documents over 15 pages rebuild via pdf-lib page-by-page
+  instead of the base64 HTML print path (memory-safe).
+- Per-page filters (None/Grayscale/B&W via pure-JS jpeg-js
+  pixel transform) and manual crop (0/5/10/15% per edge).
+- Import existing PDFs, merge documents, split into pages,
+  compress scanned documents, duplicate document.
+- Text annotation + diagonal watermark (pdf-lib, Latin script;
+  Hindi stays searchable in-app only), rotate-all-pages,
+  print, read-extracted-text with copy-to-clipboard.
+- Signature stamp (draw pad → PNG → pdf-lib placement;
+  picture-of-signature, not cryptographic).
+- Password protection via native PoDoFo editor
+  (`@doko/react-native-pdf-editor`, AES-256) with in-app unlock
+  prompt — **builds and links; runtime unverified**.
+- Folders + favorites (schema v2), soft-delete Trash with
+  restore/permanent-delete (schema v3), batch multi-select
+  (share ZIP, merge, favorite, trash).
+- App lock: PIN (salted SHA-256 in SecureStore) + fingerprint,
+  relocks on background; backup reminder after 30 days.
+- Backup/restore ZIP (manifest-validated, safety copy kept,
+  DB closed during swap).
+- App icon: user-provided design (white premium, transparent
+  adaptive foreground); Reanimated motion polish (transform/
+  opacity only, reduce-motion aware). Full UI-kit migration
+  to HeroUI was built then abandoned per developer decision —
+  production UI remains React Native Paper.
+- Auto in-app update check (GitHub Releases, 6-hour throttle,
+  silent on failure; needs a published + publicly reachable
+  release to ever trigger on phones).
