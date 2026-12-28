@@ -1,5 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
+import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
 import { IconButton, Surface, Text, useTheme } from 'react-native-paper';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 
@@ -69,6 +70,9 @@ export function PageCard({ page, index, count, busy, onMove, onRotate, onCrop, o
   ];
 
   return (
+    <Animated.View
+      entering={FadeIn.duration(180).reduceMotion(ReduceMotion.System)}
+      style={styles.animatedWrap}>
     <Surface
       elevation={1}
       style={[
@@ -128,6 +132,7 @@ export function PageCard({ page, index, count, busy, onMove, onRotate, onCrop, o
         ))}
       </View>
     </Surface>
+    </Animated.View>
   );
 }
 
@@ -137,11 +142,13 @@ export function PageCardIcon({ name, size = 24 }: { name: string; size?: number 
 }
 
 const styles = StyleSheet.create({
+  animatedWrap: {
+    marginBottom: spacing.md,
+  },
   card: {
     borderRadius: radius.md,
     borderWidth: 1,
     padding: spacing.md,
-    marginBottom: spacing.md,
   },
   row: {
     flexDirection: 'row',

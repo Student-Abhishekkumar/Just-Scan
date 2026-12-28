@@ -14,6 +14,7 @@ import {
   useTheme,
 } from 'react-native-paper';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import Animated, { FadeInUp, ReduceMotion } from 'react-native-reanimated';
 
 import { DocumentCard } from '@/components/DocumentCard';
 import {
@@ -46,7 +47,7 @@ import {
   openUpdateDownload,
   type UpdateInfo,
 } from '@/services/appUpdate';
-import { radius, spacing } from '@/theme/paperTheme';
+import { spacing } from '@/theme/paperTheme';
 
 const SORT_LABELS: Record<SortKey, string> = {
   newest: 'Newest first',
@@ -428,9 +429,10 @@ export default function HomeScreen() {
               tintColor={theme.colors.primary}
             />
           }
-          renderItem={({ item }) => (
+          renderItem={({ item, index }) => (
             <DocumentCard
               doc={item}
+              index={index}
               onOpen={(d) => router.push(`/document/${d.id}`)}
               onShare={onShare}
               onRename={(d) => setRenameTarget(d)}
@@ -443,14 +445,18 @@ export default function HomeScreen() {
       )}
 
       {!loading && !error && docs.length > 0 ? (
-        <FAB
-          icon="camera"
-          label="Scan"
-          onPress={onScan}
-          accessibilityLabel="Scan a document"
-          style={[styles.fab, { backgroundColor: theme.colors.primaryContainer }]}
-          color={theme.colors.onPrimaryContainer}
-        />
+        <Animated.View
+          entering={FadeInUp.duration(220).reduceMotion(ReduceMotion.System)}
+          style={styles.fabWrap}>
+          <FAB
+            icon="camera"
+            label="Scan"
+            onPress={onScan}
+            accessibilityLabel="Scan a document"
+            style={{ backgroundColor: theme.colors.primaryContainer }}
+            color={theme.colors.onPrimaryContainer}
+          />
+        </Animated.View>
       ) : null}
 
       <RenameDialog
@@ -523,10 +529,9 @@ const styles = StyleSheet.create({
   stateBody: {
     textAlign: 'center',
   },
-  fab: {
+  fabWrap: {
     position: 'absolute',
     right: spacing.lg,
     bottom: spacing.lg,
-    borderRadius: radius.xl,
   },
 });

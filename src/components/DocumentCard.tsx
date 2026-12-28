@@ -1,6 +1,13 @@
 import { memo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
+import Animated, {
+  FadeInDown,
+  ReduceMotion,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { Card, Divider, IconButton, Menu, Text, useTheme } from 'react-native-paper';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 
@@ -17,6 +24,7 @@ function formatDate(ms: number): string {
 
 interface Props {
   doc: DocumentSummary;
+  index?: number;
   onOpen: (doc: DocumentSummary) => void;
   onShare: (doc: DocumentSummary) => void;
   onRename: (doc: DocumentSummary) => void;
@@ -27,6 +35,7 @@ interface Props {
 
 export const DocumentCard = memo(function DocumentCard({
   doc,
+  index = 0,
   onOpen,
   onShare,
   onRename,
@@ -36,13 +45,30 @@ export const DocumentCard = memo(function DocumentCard({
 }: Props) {
   const theme = useTheme();
   const [menuOpen, setMenuOpen] = useState(false);
+  const scale = useSharedValue(1);
+  const pressStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
   const meta = `${formatDate(doc.createdAt)} • ${doc.pageCount} page${doc.pageCount === 1 ? '' : 's'}`;
 
   return (
+    <Animated.View
+      entering={
+        index < 8
+          ? FadeInDown.duration(240).delay(index * 40).reduceMotion(ReduceMotion.System)
+          : undefined
+      }
+      style={pressStyle}>
     <Card
       mode="outlined"
       style={[styles.card, { borderColor: theme.colors.outlineVariant }]}
       onPress={() => onOpen(doc)}
+      onPressIn={() => {
+        scale.value = withTiming(0.98, { duration: 120 });
+      }}
+      onPressOut={() => {
+        scale.value = withTiming(1, { duration: 120 });
+      }}
       accessibilityRole="button"
       accessibilityLabel={`Open ${doc.name}, ${doc.pageCount} pages, scanned ${formatDate(doc.createdAt)}`}
       accessibilityHint="Opens the document">
@@ -137,6 +163,7 @@ export const DocumentCard = memo(function DocumentCard({
         </Menu>
       </Card.Content>
     </Card>
+    </Animated.View>
   );
 });
 
