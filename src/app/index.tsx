@@ -666,6 +666,7 @@ const styles = StyleSheet.create({
   chipsRow: {
     gap: spacing.sm,
     paddingVertical: spacing.xxs,
+    alignItems: 'flex-start',
   },
   chip: {
     marginRight: spacing.sm,
