@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { FlatList, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { File } from 'expo-file-system';
+import * as Haptics from 'expo-haptics';
 import { useFocusEffect, useRouter } from 'expo-router';
 import {
   ActivityIndicator,
@@ -24,7 +26,7 @@ import {
   FolderPickerDialog,
   RenameDialog,
 } from '@/components/ConfirmDialogs';
-import { getSetting, type SortKey } from '@/db/database';
+import { getSetting, setSetting, type SortKey } from '@/db/database';
 import {
   addFolder,
   deleteDocument,
@@ -79,6 +81,8 @@ export default function HomeScreen() {
   const [moveTarget, setMoveTarget] = useState<DocumentSummary | null>(null);
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [dateFilter, setDateFilter] = useState<'all' | 'today' | 'week'>('all');
+  const [draftInfo, setDraftInfo] = useState<{ count: number } | null>(null);
   const [snackbar, setSnackbar] = useState<string | null>(null);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [backupReminder, setBackupReminder] = useState(false);
@@ -97,9 +101,18 @@ export default function HomeScreen() {
 
   const load = useCallback(async () => {
     try {
+      const todayStart = new Date();
+      todayStart.setHours(0, 0, 0, 0);
+      const createdAfter =
+        dateFilter === 'today'
+          ? todayStart.getTime()
+          : dateFilter === 'week'
+            ? Date.now() - 7 * 24 * 60 * 60 * 1000
+            : undefined;
       const result = await listDocuments(query, sort, {
         favoriteOnly: favOnly,
         folderId,
+        createdAfter,
       });
       setDocs(result);
       setFolders(await getFolders());
@@ -108,6 +121,19 @@ export default function HomeScreen() {
         result.length > 0 &&
           (!lastBackup || Date.now() - Number(lastBackup) > 30 * 24 * 60 * 60 * 1000),
       );
+      // Recoverable scan draft from an interrupted session?
+      try {
+        const raw = await getSetting('scan_draft_v1');
+        if (raw) {
+          const parsed = JSON.parse(raw) as { pages?: { uri: string }[] };
+          const first = parsed.pages?.[0];
+          if (first && new File(first.uri).exists) {
+            setDraftInfo({ count: parsed.pages?.length ?? 0 });
+          }
+        }
+      } catch {
+        setDraftInfo(null);
+      }
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load documents.');
@@ -115,7 +141,7 @@ export default function HomeScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [query, sort, favOnly, folderId]);
+  }, [query, sort, favOnly, folderId, dateFilter]);
 
   useFocusEffect(
     useCallback(() => {
@@ -179,7 +205,8 @@ export default function HomeScreen() {
     try {
       await deleteDocument(deleteTarget.id);
       setDeleteTarget(null);
-      setSnackbar('Deleted');
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined);
+      setSnackbar('Moved to Trash');
       await load();
     } catch (e) {
       setSnackbar(e instanceof Error ? e.message : 'Could not delete.');
@@ -243,8 +270,51 @@ export default function HomeScreen() {
     }
   };
 
+  const onResumeDraft = async () => {
+    try {
+      const raw = await getSetting('scan_draft_v1');
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as {
+        pages?: {
+          uri: string;
+          thumbUri: string;
+          rotation: number;
+          cropPercent: number;
+          filter: 'none' | 'gray' | 'bw';
+          ocrText: string;
+        }[];
+        scannerPdfUri?: string | null;
+        name?: string;
+        quality?: DocumentSummary['quality'];
+        pageSize?: DocumentSummary['pageSize'];
+      };
+      if (!parsed.pages?.length) return;
+      const pages = parsed.pages.map((p) => ({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+        uri: p.uri,
+        thumbUri: p.thumbUri,
+        rotation: p.rotation,
+        ocrText: p.ocrText,
+        cropPercent: p.cropPercent,
+        filter: p.filter,
+      }));
+      scanSessionActions.setInitial(pages, parsed.scannerPdfUri ?? null, parsed.name ?? defaultDocumentName());
+      if (parsed.quality) scanSessionActions.setQuality(parsed.quality);
+      if (parsed.pageSize) scanSessionActions.setPageSize(parsed.pageSize);
+      setDraftInfo(null);
+      router.push('/scan-session');
+    } catch {
+      setSnackbar('Could not recover the interrupted scan.');
+    }
+  };
+
+  const onDiscardDraft = async () => {
+    await setSetting('scan_draft_v1', '').catch(() => undefined);
+    setDraftInfo(null);
+  };
+
   const searching = query.trim().length > 0;
-  const filtered = searching || favOnly || folderId !== null;
+  const filtered = searching || favOnly || folderId !== null || dateFilter !== 'all';
 
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -314,6 +384,17 @@ export default function HomeScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
+      {draftInfo ? (
+        <Banner
+          visible
+          icon="file-document-outline"
+          actions={[
+            { label: 'Resume', onPress: onResumeDraft },
+            { label: 'Discard', onPress: onDiscardDraft },
+          ]}>
+          {`You have an interrupted scan with ${draftInfo.count} page${draftInfo.count === 1 ? '' : 's'}. Resume it?`}
+        </Banner>
+      ) : null}
       {backupReminder ? (
         <Banner
           visible
@@ -450,6 +531,20 @@ export default function HomeScreen() {
                 {f.name}
               </Chip>
             ))}
+            <Chip
+              icon="calendar-outline"
+              selected={dateFilter === 'today'}
+              onPress={() => setDateFilter(dateFilter === 'today' ? 'all' : 'today')}
+              style={styles.chip}>
+              Today
+            </Chip>
+            <Chip
+              icon="calendar-week-outline"
+              selected={dateFilter === 'week'}
+              onPress={() => setDateFilter(dateFilter === 'week' ? 'all' : 'week')}
+              style={styles.chip}>
+              This week
+            </Chip>
             <Chip icon="plus" onPress={() => setFolderDialogOpen(true)} style={styles.chip}>
               New folder
             </Chip>
@@ -489,7 +584,9 @@ export default function HomeScreen() {
                   ? `No documents match “${query.trim()}”.`
                   : favOnly
                     ? 'No favorites yet. Star a document to pin it here.'
-                    : 'This folder is empty.'}
+                    : dateFilter !== 'all'
+                      ? 'No documents in this date range.'
+                      : 'This folder is empty.'}
               </Text>
               <Button
                 mode="outlined"
@@ -497,6 +594,7 @@ export default function HomeScreen() {
                   setQuery('');
                   setFavOnly(false);
                   setFolderId(null);
+                  setDateFilter('all');
                 }}>
                 Clear filters
               </Button>

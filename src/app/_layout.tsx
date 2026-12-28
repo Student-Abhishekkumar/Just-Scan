@@ -64,7 +64,7 @@ export default function RootLayout() {
                 ),
               }}
             />
-            <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+            <Stack.Screen name="settings" options={{ title: 'Settings', headerShown: false }} />
             <Stack.Screen name="scan-session" options={{ title: 'Review pages', headerShown: false }} />
             <Stack.Screen name="document/[id]" options={{ headerShown: false }} />
             <Stack.Screen name="document/[id]/edit" options={{ headerShown: false }} />

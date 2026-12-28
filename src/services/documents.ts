@@ -201,7 +201,7 @@ export async function saveDocument(input: SaveDocumentInput): Promise<string> {
 export async function listDocuments(
   search: string,
   sort: SortKey,
-  filter?: { favoriteOnly?: boolean; folderId?: string | null },
+  filter?: { favoriteOnly?: boolean; folderId?: string | null; createdAfter?: number },
 ): Promise<DocumentSummary[]> {
   await sweepOrphans().catch(() => undefined);
   const rows = await listDocumentRows(search, sort, filter);

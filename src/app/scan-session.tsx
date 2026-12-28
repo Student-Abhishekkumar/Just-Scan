@@ -19,6 +19,9 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 
 import { PageCard } from '@/components/PageCard';
 import { PdfOptions } from '@/components/PdfOptions';
+import * as Haptics from 'expo-haptics';
+
+import { setSetting } from '@/db/database';
 import { saveDocument } from '@/services/documents';
 import { pickGalleryImages } from '@/services/gallery';
 import { makeThumbnail } from '@/services/images';
@@ -79,6 +82,29 @@ export default function ScanSessionScreen() {
       }
     })();
   }, [session.pages]);
+
+  // Persist an interrupted-scan draft so a crash/close can resume it.
+  useEffect(() => {
+    if (session.pages.length === 0) return;
+    setSetting(
+      'scan_draft_v1',
+      JSON.stringify({
+        pages: session.pages.map((p) => ({
+          uri: p.uri,
+          thumbUri: p.thumbUri,
+          rotation: p.rotation,
+          cropPercent: p.cropPercent,
+          filter: p.filter,
+          ocrText: p.ocrText,
+        })),
+        scannerPdfUri: session.scannerPdfUri,
+        name: session.name,
+        quality: session.quality,
+        pageSize: session.pageSize,
+        savedAt: Date.now(),
+      }),
+    ).catch(() => undefined);
+  }, [session.pages, session.name, session.quality, session.pageSize, session.scannerPdfUri]);
 
   const handleBack = useCallback(() => {
     if (session.status === 'saving') return;
@@ -195,6 +221,8 @@ export default function ScanSessionScreen() {
         quality: session.quality,
         pageSize: session.pageSize,
       });
+      await setSetting('scan_draft_v1', '').catch(() => undefined);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
       scanSessionActions.clear();
       savingRef.current = false;
       router.replace(`/document/${id}`);
@@ -369,6 +397,7 @@ export default function ScanSessionScreen() {
               textColor={theme.colors.error}
               onPress={() => {
                 setDiscardOpen(false);
+                setSetting('scan_draft_v1', '').catch(() => undefined);
                 scanSessionActions.clear();
                 router.back();
               }}>

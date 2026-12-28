@@ -7,15 +7,17 @@ import Pdf from 'react-native-pdf';
 interface Props {
   pdfUri: string;
   password?: string;
+  pdfRef?: React.RefObject<{ setPage?: (page: number) => void } | null>;
   retryKey: number;
   onLoadComplete: (numberOfPages: number) => void;
   onPageChanged: (page: number, numberOfPages: number) => void;
   onError: () => void;
 }
 
-export function PdfViewer({ pdfUri, password, retryKey, onLoadComplete, onPageChanged, onError }: Props) {
+export function PdfViewer({ pdfUri, password, pdfRef, retryKey, onLoadComplete, onPageChanged, onError }: Props) {
   return (
     <Pdf
+      ref={pdfRef as never}
       key={retryKey}
       source={{ uri: pdfUri, cache: true }}
       password={password || undefined}

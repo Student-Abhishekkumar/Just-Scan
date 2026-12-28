@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
   ActivityIndicator,
@@ -49,6 +49,7 @@ import {
   rotateAllPages,
 } from '@/services/pdfTools';
 import { printPdf, shareImage, sharePdf } from '@/services/share';
+import { summarizeText } from '@/services/summarize';
 import { radius, spacing } from '@/theme/paperTheme';
 
 type LoadState = 'loading' | 'ready' | 'missing' | 'corrupt' | 'empty' | 'notfound';
@@ -96,6 +97,10 @@ export default function DocumentScreen() {
   const [annotationText, setAnnotationText] = useState('');
   const [annotationPlacement, setAnnotationPlacement] = useState<'bottom-center' | 'top-center'>('bottom-center');
   const [annotationScope, setAnnotationScope] = useState<'current' | 'all'>('current');
+  const [showSummary, setShowSummary] = useState(false);
+  const [pageJumpOpen, setPageJumpOpen] = useState(false);
+  const [pageJumpText, setPageJumpText] = useState('');
+  const pdfRef = useRef<{ setPage?: (page: number) => void } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -522,6 +527,7 @@ export default function DocumentScreen() {
             disabled={!isReady || busy}
             onPress={() => {
               setMenuOpen(false);
+              setShowSummary(false);
               setTextDialog('read');
             }}
           />
@@ -608,6 +614,7 @@ export default function DocumentScreen() {
           <PdfViewer
             pdfUri={doc.pdfUri}
             password={pdfPassword || undefined}
+            pdfRef={pdfRef}
             retryKey={retryKey}
             onLoadComplete={(n) => {
               setTotalPages(n);
@@ -629,11 +636,19 @@ export default function DocumentScreen() {
             styles.bottomBar,
             { backgroundColor: theme.colors.surface, paddingBottom: spacing.sm + insets.bottom },
           ]}>
-          <View style={styles.pagePill} accessibilityLabel={`Page ${currentPage} of ${totalPages}`} accessibilityLiveRegion="polite">
+          <Pressable
+            style={styles.pagePill}
+            accessibilityLabel={`Page ${currentPage} of ${totalPages}. Tap to go to a page.`}
+            accessibilityLiveRegion="polite"
+            accessibilityRole="button"
+            onPress={() => {
+              setPageJumpText(String(currentPage));
+              setPageJumpOpen(true);
+            }}>
             <Text variant="labelMedium" style={styles.pagePillText}>
               {`Page ${currentPage} of ${totalPages}`}
             </Text>
-          </View>
+          </Pressable>
           <Button
             mode="outlined"
             icon="image-outline"
@@ -751,9 +766,15 @@ export default function DocumentScreen() {
           <Dialog.Content>
             {textDialog === 'read' ? (
               <Text variant="bodyMedium" style={styles.readText}>
-                {(doc?.pages.length
-                  ? doc.pages.map((p) => p.ocrText).filter(Boolean).join('\n\n')
-                  : doc?.ocrText) || 'No extracted text yet. Scanned documents get text automatically after saving.'}
+                {(() => {
+                  const full = doc?.pages.length
+                    ? doc.pages.map((p) => p.ocrText).filter(Boolean).join('\n\n')
+                    : (doc?.ocrText ?? '');
+                  if (!full.trim()) {
+                    return 'No extracted text yet. Scanned documents get text automatically after saving.';
+                  }
+                  return showSummary ? summarizeText(full, 5) : full;
+                })()}
               </Text>
             ) : (
               <>
@@ -804,9 +825,12 @@ export default function DocumentScreen() {
           <Dialog.Actions>
             <Button onPress={() => setTextDialog(null)}>Close</Button>
             {textDialog === 'read' ? (
-              <Button mode="contained" icon="content-copy" onPress={onCopyOcrText}>
-                Copy text
-              </Button>
+              <>
+                <Button onPress={() => setShowSummary((v) => !v)}>{showSummary ? 'Show full text' : 'Summarize'}</Button>
+                <Button mode="contained" icon="content-copy" onPress={onCopyOcrText}>
+                  Copy text
+                </Button>
+              </>
             ) : (
               <Button
                 mode="contained"
@@ -816,6 +840,38 @@ export default function DocumentScreen() {
                 {textDialog === 'annotate' ? 'Add text' : 'Add watermark'}
               </Button>
             )}
+          </Dialog.Actions>
+        </Dialog>
+      </Portal>
+
+      <Portal>
+        <Dialog visible={pageJumpOpen} onDismiss={() => setPageJumpOpen(false)}>
+          <Dialog.Title>Go to page</Dialog.Title>
+          <Dialog.Content>
+            <TextInput
+              mode="outlined"
+              label={`Page number (1–${totalPages})`}
+              value={pageJumpText}
+              onChangeText={setPageJumpText}
+              keyboardType="number-pad"
+              autoFocus
+              accessibilityLabel="Page number"
+            />
+          </Dialog.Content>
+          <Dialog.Actions>
+            <Button onPress={() => setPageJumpOpen(false)}>Cancel</Button>
+            <Button
+              mode="contained"
+              disabled={!pageJumpText.trim()}
+              onPress={() => {
+                const n = Number.parseInt(pageJumpText, 10);
+                if (Number.isFinite(n) && n >= 1 && n <= totalPages) {
+                  pdfRef.current?.setPage?.(n);
+                }
+                setPageJumpOpen(false);
+              }}>
+              Go
+            </Button>
           </Dialog.Actions>
         </Dialog>
       </Portal>

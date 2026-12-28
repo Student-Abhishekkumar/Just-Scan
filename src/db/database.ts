@@ -165,6 +165,7 @@ export function toFtsMatch(query: string): string | null {
 export interface ListFilter {
   favoriteOnly?: boolean;
   folderId?: string | null;
+  createdAfter?: number;
 }
 
 function filterClause(filter?: ListFilter): { clause: string; params: (string | number)[] } {
@@ -176,6 +177,10 @@ function filterClause(filter?: ListFilter): { clause: string; params: (string | 
   if (filter?.folderId) {
     parts.push('folder_id = ?');
     params.push(filter.folderId);
+  }
+  if (filter?.createdAfter) {
+    parts.push('created_at >= ?');
+    params.push(filter.createdAfter);
   }
   return { clause: parts.length ? ` WHERE ${parts.join(' AND ')}` : '', params };
 }
