@@ -33,9 +33,12 @@ import {
   type DocumentSummary,
 } from '@/services/documents';
 import { getSetting } from '@/db/database';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
 import { spacing } from '@/theme/paperTheme';
 
 export default function SettingsScreen() {
+  const insets = useSafeAreaInsets();
   const [lockEnabled, setLockEnabled] = useState(false);
   const [pinSet, setPinSet] = useState(false);
   const [biometric, setBiometric] = useState(false);
@@ -201,7 +204,7 @@ export default function SettingsScreen() {
       <Appbar.Header>
         <Appbar.Content title="Settings" />
       </Appbar.Header>
-      <ScrollView contentContainerStyle={styles.body}>
+      <ScrollView contentContainerStyle={[styles.body, { paddingBottom: spacing.xxxl + insets.bottom }]}>
         <Text variant="titleMedium" style={styles.section}>
           Security
         </Text>

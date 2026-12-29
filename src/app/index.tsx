@@ -18,6 +18,7 @@ import {
 } from 'react-native-paper';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import Animated, { FadeInUp, ReduceMotion } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DocumentCard } from '@/components/DocumentCard';
 import {
@@ -64,6 +65,7 @@ const SORT_LABELS: Record<SortKey, string> = {
 export default function HomeScreen() {
   const theme = useTheme();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const [docs, setDocs] = useState<DocumentSummary[]>([]);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<SortKey>('newest');
@@ -622,7 +624,7 @@ export default function HomeScreen() {
           keyboardDismissMode="on-drag"
           initialNumToRender={10}
           windowSize={5}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[styles.listContent, { paddingBottom: 96 + insets.bottom }]}
           ItemSeparatorComponent={() => <View style={{ height: spacing.md }} />}
           refreshControl={
             <RefreshControl
@@ -652,7 +654,11 @@ export default function HomeScreen() {
       )}
 
       {selectMode ? (
-        <View style={[styles.batchBar, { backgroundColor: theme.colors.surface }]}>
+        <View
+          style={[
+            styles.batchBar,
+            { backgroundColor: theme.colors.surface, paddingBottom: spacing.sm + insets.bottom },
+          ]}>
           <Text variant="labelLarge" style={styles.batchCount}>
             {`${selectedIds.length} selected`}
           </Text>
@@ -679,7 +685,7 @@ export default function HomeScreen() {
       {!loading && !error && docs.length > 0 && !selectMode ? (
         <Animated.View
           entering={FadeInUp.duration(220).reduceMotion(ReduceMotion.System)}
-          style={styles.fabWrap}>
+          style={[styles.fabWrap, { bottom: spacing.lg + insets.bottom }]}>
           <FAB
             icon="camera"
             label="Scan"
@@ -786,6 +792,5 @@ const styles = StyleSheet.create({
   fabWrap: {
     position: 'absolute',
     right: spacing.lg,
-    bottom: spacing.lg,
   },
 });

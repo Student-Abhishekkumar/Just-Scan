@@ -4,9 +4,12 @@ import { Button, Text, TextInput } from 'react-native-paper';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 
 import { authenticateBiometric, canUseBiometrics, verifyPin } from '@/services/appLock';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
 import { spacing } from '@/theme/paperTheme';
 
 export function LockScreen({ onUnlock }: { onUnlock: () => void }) {
+  const insets = useSafeAreaInsets();
   const [pin, setPin] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -46,7 +49,7 @@ export function LockScreen({ onUnlock }: { onUnlock: () => void }) {
   };
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingBottom: spacing.xxl + insets.bottom }]}>
       <MaterialCommunityIcons name="shield-lock-outline" size={64} color="#0C5B45" />
       <Text variant="headlineSmall">Just Scan is locked</Text>
       <Text variant="bodyMedium" style={styles.hint}>

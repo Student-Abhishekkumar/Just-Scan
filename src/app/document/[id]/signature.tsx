@@ -7,10 +7,13 @@ import SignatureCanvas, { type SignatureViewRef } from 'react-native-signature-c
 
 import { getDocument, replaceDocumentPdf } from '@/services/documents';
 import { stampPngOnPdf, type StampPlacement } from '@/services/pdfTools';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
 import { spacing } from '@/theme/paperTheme';
 
 export default function SignatureScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ id: string; page: string }>();
   const docId = params.id;
   const currentPage = Number.parseInt(params.page ?? '1', 10) || 1;
@@ -105,7 +108,7 @@ export default function SignatureScreen() {
         />
       </View>
 
-      <View style={styles.footer}>
+      <View style={[styles.footer, { paddingBottom: spacing.lg + insets.bottom }]}>
         <Button mode="outlined" onPress={() => canvasRef.current?.clearSignature()} disabled={busy}>
           Clear
         </Button>
