@@ -832,13 +832,11 @@ const styles = StyleSheet.create({
   chipsRow: {
     gap: spacing.sm,
     paddingVertical: spacing.xxs,
+    paddingRight: spacing.lg,
     alignItems: 'flex-start',
   },
-  chip: {
-    marginRight: spacing.sm,
-  },
+  chip: {},
   listContent: {
-    paddingVertical: spacing.md,
     paddingBottom: 96,
   },
   stateBox: {
