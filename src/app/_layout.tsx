@@ -16,11 +16,11 @@ function RootContent() {
   const theme = scheme === 'dark' ? darkPaperTheme : lightPaperTheme;
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  // The whole app sits above the gesture/navigation bar. If the device
-  // reports no bottom inset (edge-to-edge quirk on some phones), fall
-  // back to a standard Android nav-bar height so bottom UI stays
-  // tappable instead of hiding under the phone buttons.
-  const bottomInset = insets.bottom > 0 ? insets.bottom : Platform.OS === 'android' ? 48 : 0;
+  // The whole app sits above the gesture/navigation bar. Some phones
+  // report a smaller (or zero) bottom inset than the visible button
+  // bar, so on Android always reserve at least 56dp — taller than any
+  // standard 3-button or gesture bar — keeping bottom UI tappable.
+  const bottomInset = Platform.OS === 'android' ? Math.max(insets.bottom, 56) : insets.bottom;
   // null = still checking, true = locked, false = unlocked/no lock
   const [locked, setLocked] = useState<boolean | null>(null);
 

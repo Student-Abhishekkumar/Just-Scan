@@ -13,7 +13,7 @@
     },
     "android": {
       "package": "com.studentabhishekkumar.justscan",
-      "versionCode": 9,
+      "versionCode": 10,
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -51,6 +51,7 @@
         }
       ],
       "react-native-blob-util",
+      "./plugins/withNavigationBarTheme",
       "@config-plugins/react-native-blob-util",
       "@config-plugins/react-native-pdf",
       "expo-secure-store",
