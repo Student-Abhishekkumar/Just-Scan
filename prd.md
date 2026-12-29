@@ -498,3 +498,13 @@ for each item below (especially doko encryption and OCR runtime):
   LockScreen/settings/batch-bar/signature now use theme colours
   instead of hardcoded light colours; dark secondary text and
   outlines brightened.
+- Test.10 hardening (emulator screenshot-verified): Android
+  bottom strip is now max(reported inset, 56dp) with a
+  theme-coloured native navigation bar (config plugin
+  `plugins/withNavigationBarTheme.js`); navigation header themed
+  (was white in dark mode); Settings/Signature screen roots got
+  explicit theme backgrounds (react-native-screens paints a
+  white container otherwise — Settings was white-on-white in
+  dark mode). Verified visually: home light/dark (FAB + header),
+  viewer bottom bar, settings light/dark. LockScreen verified by
+  code/theme tokens only, not screenshot.
