@@ -14,23 +14,24 @@ import {
 /**
  * In-app update check against GitHub Releases.
  *
- * - Checks at most once every 6 hours, silently: offline/private
- *   repo/no newer release all result in "no update" (never an
- *   error banner, never blocks the app).
+ * - Automatic checks run at most once per hour, silently:
+ *   offline/no newer release all result in "no update" (never an
+ *   error banner, never blocks the app). A failed check does NOT
+ *   start the throttle clock, so the next app open retries.
+ * - Settings → "Check for updates" forces an immediate check
+ *   (bypassing the throttle and any dismissal) and reports the
+ *   result; a found update clears the throttle/dismissal so the
+ *   home banner appears when navigating back.
  * - A published release newer than the running build shows a
- *   dismissible banner on the home screen; tapping Download
- *   opens the APK asset URL in the browser for manual install
- *   (Android cannot silently install APKs).
+ *   dismissible banner on the home screen; Download fetches the
+ *   APK inside the app and Install opens the Android installer.
  * - Requires the release to be *published* (drafts are invisible
- *   to the API) and reachable without auth: while the repo is
- *   private the GitHub API returns 401 and the check quietly
- *   does nothing. Making releases public (explicit decision)
- *   or switching to EAS Updates is required for phones to see it.
+ *   to the API) and reachable without auth (public repo).
  */
 
 const REPO = 'Student-Abhishekkumar/Just-Scan';
 const API_URL = `https://api.github.com/repos/${REPO}/releases/latest`;
-const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
+const CHECK_INTERVAL_MS = 60 * 60 * 1000;
 const LAST_CHECK_KEY = 'update_last_check_ms';
 const DISMISSED_KEY = 'update_dismissed_tag';
 
@@ -49,10 +50,54 @@ export function currentVersion(): string {
   return Application.nativeApplicationVersion ?? Constants.expoConfig?.version ?? '0.0.0';
 }
 
+export type UpdateCheckResult =
+  | { kind: 'update'; info: UpdateInfo }
+  | { kind: 'latest' }
+  | { kind: 'unavailable' };
+
+async function fetchLatestRelease(): Promise<UpdateCheckResult> {
+  const res = await fetch(API_URL, {
+    headers: {
+      Accept: 'application/vnd.github+json',
+      'User-Agent': 'JustScan-Updater',
+    },
+    signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined,
+  });
+  if (!res.ok) {
+    return { kind: 'unavailable' };
+  }
+  const data = (await res.json()) as {
+    tag_name?: string;
+    html_url?: string;
+    assets?: { name: string; browser_download_url: string; size?: number }[];
+  };
+  const tag = data.tag_name ?? '';
+  const parsed = parseReleaseTag(tag);
+  if (!parsed || !data.html_url) {
+    return { kind: 'unavailable' };
+  }
+  if (!isNewer(parsed, currentVersion(), CURRENT_BUILD_NUMBER)) {
+    return { kind: 'latest' };
+  }
+  const apk = (data.assets ?? []).find((a) => a.name.toLowerCase().endsWith('.apk'));
+  return {
+    kind: 'update',
+    info: {
+      tag,
+      version: parsed.version.join('.'),
+      buildNumber: parsed.build,
+      downloadUrl: apk?.browser_download_url ?? data.html_url,
+      htmlUrl: data.html_url,
+      assetSize: apk?.size,
+    },
+  };
+}
+
 /**
- * Checks GitHub for a newer published release.
- * Returns update info or null (no update / check failed /
- * throttled / user already dismissed this tag).
+ * Automatic (silent) check. Returns update info or null (no
+ * update / check failed / throttled / dismissed tag). The
+ * throttle clock only starts after a successful response, so a
+ * failed check retries on the next app open.
  */
 export async function checkForUpdate(): Promise<UpdateInfo | null> {
   try {
@@ -61,46 +106,42 @@ export async function checkForUpdate(): Promise<UpdateInfo | null> {
     if (now - last < CHECK_INTERVAL_MS) {
       return null;
     }
-    await setSetting(LAST_CHECK_KEY, String(now));
-
-    const res = await fetch(API_URL, {
-      headers: {
-        Accept: 'application/vnd.github+json',
-        'User-Agent': 'JustScan-Updater',
-      },
-      signal: AbortSignal.timeout ? AbortSignal.timeout(6000) : undefined,
-    });
-    if (!res.ok) {
+    const result = await fetchLatestRelease();
+    if (result.kind === 'unavailable') {
       return null;
     }
-    const data = (await res.json()) as {
-      tag_name?: string;
-      html_url?: string;
-      assets?: { name: string; browser_download_url: string; size?: number }[];
-    };
-    const tag = data.tag_name ?? '';
-    const parsed = parseReleaseTag(tag);
-    if (!parsed || !data.html_url) {
+    await setSetting(LAST_CHECK_KEY, String(now)).catch(() => undefined);
+    if (result.kind === 'latest') {
       return null;
     }
     const dismissed = await getSetting(DISMISSED_KEY);
-    if (dismissed === tag) {
+    if (dismissed === result.info.tag) {
       return null;
     }
-    if (!isNewer(parsed, currentVersion(), CURRENT_BUILD_NUMBER)) {
-      return null;
-    }
-    const apk = (data.assets ?? []).find((a) => a.name.toLowerCase().endsWith('.apk'));
-    return {
-      tag,
-      version: parsed.version.join('.'),
-      buildNumber: parsed.build,
-      downloadUrl: apk?.browser_download_url ?? data.html_url,
-      htmlUrl: data.html_url,
-      assetSize: apk?.size,
-    };
+    return result.info;
   } catch {
     return null;
+  }
+}
+
+/**
+ * Manual check from Settings: bypasses the throttle and any
+ * dismissal. When an update is found, clears the throttle clock
+ * and dismissal so the home banner shows on return; when the
+ * build is already latest, records the check time.
+ */
+export async function checkForUpdateNow(): Promise<UpdateCheckResult> {
+  try {
+    const result = await fetchLatestRelease();
+    if (result.kind === 'update') {
+      await setSetting(LAST_CHECK_KEY, '0').catch(() => undefined);
+      await setSetting(DISMISSED_KEY, '').catch(() => undefined);
+    } else if (result.kind === 'latest') {
+      await setSetting(LAST_CHECK_KEY, String(Date.now())).catch(() => undefined);
+    }
+    return result;
+  } catch {
+    return { kind: 'unavailable' };
   }
 }
 

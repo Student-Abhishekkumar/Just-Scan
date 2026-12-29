@@ -489,6 +489,14 @@ for each item below (especially doko encryption and OCR runtime):
 - In-app update download/install (test.9): APK downloads inside
   the app with progress/cancel, then opens the Android installer
   (first use may require allowing installs from Just Scan).
+- Update check reliability (test.12): automatic check throttle
+  reduced 6h → 1h and only starts after a successful response
+  (failed checks retry next launch — previously a failed check
+  silently suppressed the banner for 6 hours); Settings →
+  About → "Check for updates" forces an immediate check
+  (bypasses throttle/dismissal) and reports latest/unavailable
+  via snackbar; home re-checks on focus so a found update shows
+  its banner right after returning from Settings.
 - Nav-bar overlap fix (test.9): whole app now sits above the
   gesture/navigation bar via a root-level bottom inset (with a
   48dp Android fallback when the device reports 0) and explicit

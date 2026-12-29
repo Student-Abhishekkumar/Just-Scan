@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import {
   Appbar,
   Button,
@@ -22,7 +22,7 @@ import {
   isAppLockEnabled,
   setPin,
 } from '@/services/appLock';
-import { currentVersion } from '@/services/appUpdate';
+import { checkForUpdateNow, currentVersion } from '@/services/appUpdate';
 import { CURRENT_BUILD_NUMBER } from '@/services/appUpdateVersion';
 import { pickBackupZip } from '@/services/gallery';
 import { clearCache, restoreBackup, shareBackup } from '@/services/backup';
@@ -39,6 +39,8 @@ import { spacing } from '@/theme/paperTheme';
 
 export default function SettingsScreen() {
   const theme = useTheme();
+  const router = useRouter();
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [lockEnabled, setLockEnabled] = useState(false);
   const [pinSet, setPinSet] = useState(false);
   const [biometric, setBiometric] = useState(false);
@@ -199,6 +201,23 @@ export default function SettingsScreen() {
     }
   };
 
+  const onCheckUpdates = async () => {
+    setCheckingUpdate(true);
+    try {
+      const result = await checkForUpdateNow();
+      if (result.kind === 'update') {
+        // Home re-checks on focus and shows the download banner.
+        router.back();
+      } else if (result.kind === 'latest') {
+        setSnackbar(`You're up to date — Just Scan ${currentVersion()} (test build ${CURRENT_BUILD_NUMBER}).`);
+      } else {
+        setSnackbar("Couldn't check for updates. Internet connection needed.");
+      }
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
+
   return (
     <View style={[styles.root, { backgroundColor: theme.colors.background }]}>
       <Appbar.Header>
@@ -316,6 +335,13 @@ export default function SettingsScreen() {
           title={`Just Scan ${currentVersion()}`}
           description={`Test build ${CURRENT_BUILD_NUMBER}. Updates are checked automatically from GitHub Releases when a newer published release exists.`}
           left={(props) => <List.Icon {...props} icon="information-outline" />}
+        />
+        <List.Item
+          title="Check for updates"
+          description={checkingUpdate ? 'Checking GitHub Releases…' : 'Look for a newer test build right now.'}
+          left={(props) => <List.Icon {...props} icon="cellphone-arrow-down" />}
+          onPress={onCheckUpdates}
+          disabled={checkingUpdate || busy}
         />
         <List.Item
           title="On-device only"

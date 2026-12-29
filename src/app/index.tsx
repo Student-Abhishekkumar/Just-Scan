@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { FlatList, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { File } from 'expo-file-system';
 import * as Haptics from 'expo-haptics';
@@ -92,22 +92,27 @@ export default function HomeScreen() {
   const updateAbortRef = useRef<AbortController | null>(null);
   const [backupReminder, setBackupReminder] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
-    checkForUpdate().then((info) => {
-      if (!cancelled && info) {
-        setUpdateInfo(info);
-      }
-    });
-    getDownloadedUpdateUri().then((uri) => {
-      if (!cancelled && uri) {
-        setDownloadedUri(uri);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  // Re-check on every focus (mount and returning from other
+  // screens, e.g. after a manual update check in Settings). The
+  // hourly throttle inside checkForUpdate keeps this cheap.
+  useFocusEffect(
+    useCallback(() => {
+      let cancelled = false;
+      checkForUpdate().then((info) => {
+        if (!cancelled && info) {
+          setUpdateInfo(info);
+        }
+      });
+      getDownloadedUpdateUri().then((uri) => {
+        if (!cancelled && uri) {
+          setDownloadedUri(uri);
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
+    }, []),
+  );
 
   const load = useCallback(async () => {
     try {
