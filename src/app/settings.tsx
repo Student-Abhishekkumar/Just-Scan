@@ -200,7 +200,7 @@ export default function SettingsScreen() {
   };
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { backgroundColor: theme.colors.background }]}>
       <Appbar.Header>
         <Appbar.Content title="Settings" />
       </Appbar.Header>

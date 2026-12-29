@@ -54,7 +54,7 @@ export default function SignatureScreen() {
   };
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { backgroundColor: theme.colors.background }]}>
       <Appbar.Header>
         <Appbar.BackAction onPress={() => router.back()} accessibilityLabel="Back" />
         <Appbar.Content title="Add signature" />

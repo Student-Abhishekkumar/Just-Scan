@@ -71,7 +71,14 @@ function RootContent() {
           ) : locked ? (
             <LockScreen onUnlock={() => setLocked(false)} />
           ) : (
-            <Stack>
+            <Stack
+              screenOptions={{
+                // Navigation headers do not follow the Paper theme by
+                // default (white bar in dark mode) — theme them here.
+                headerStyle: { backgroundColor: theme.colors.surface },
+                headerTintColor: theme.colors.onSurface,
+                headerTitleStyle: { color: theme.colors.onSurface },
+              }}>
               <Stack.Screen
                 name="index"
                 options={{
