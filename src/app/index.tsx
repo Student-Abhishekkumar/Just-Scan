@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { File } from 'expo-file-system';
 import * as Haptics from 'expo-haptics';
@@ -18,7 +18,6 @@ import {
 } from 'react-native-paper';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import Animated, { FadeInUp, ReduceMotion } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DocumentCard } from '@/components/DocumentCard';
 import {
@@ -50,7 +49,9 @@ import { defaultDocumentName } from '@/services/suggestedName';
 import {
   checkForUpdate,
   dismissUpdate,
-  openUpdateDownload,
+  downloadUpdateApk,
+  getDownloadedUpdateUri,
+  installDownloadedApk,
   type UpdateInfo,
 } from '@/services/appUpdate';
 import { spacing } from '@/theme/paperTheme';
@@ -65,7 +66,6 @@ const SORT_LABELS: Record<SortKey, string> = {
 export default function HomeScreen() {
   const theme = useTheme();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const [docs, setDocs] = useState<DocumentSummary[]>([]);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<SortKey>('newest');
@@ -87,6 +87,9 @@ export default function HomeScreen() {
   const [draftInfo, setDraftInfo] = useState<{ count: number } | null>(null);
   const [snackbar, setSnackbar] = useState<string | null>(null);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
+  const [downloadProgress, setDownloadProgress] = useState<number | null>(null);
+  const [downloadedUri, setDownloadedUri] = useState<string | null>(null);
+  const updateAbortRef = useRef<AbortController | null>(null);
   const [backupReminder, setBackupReminder] = useState(false);
 
   useEffect(() => {
@@ -94,6 +97,11 @@ export default function HomeScreen() {
     checkForUpdate().then((info) => {
       if (!cancelled && info) {
         setUpdateInfo(info);
+      }
+    });
+    getDownloadedUpdateUri().then((uri) => {
+      if (!cancelled && uri) {
+        setDownloadedUri(uri);
       }
     });
     return () => {
@@ -315,6 +323,37 @@ export default function HomeScreen() {
     setDraftInfo(null);
   };
 
+  const onDownloadUpdate = async () => {
+    if (!updateInfo) return;
+    const controller = new AbortController();
+    updateAbortRef.current = controller;
+    setDownloadProgress(0);
+    try {
+      const uri = await downloadUpdateApk(
+        updateInfo,
+        (fraction) => setDownloadProgress(fraction),
+        controller.signal,
+      );
+      setDownloadedUri(uri);
+      setSnackbar('Update downloaded. Tap Install to update.');
+    } catch (e) {
+      const aborted = e instanceof Error && (e.name === 'AbortError' || /abort/i.test(e.message));
+      setSnackbar(aborted ? 'Download cancelled.' : e instanceof Error ? e.message : 'Download failed.');
+    } finally {
+      setDownloadProgress(null);
+      updateAbortRef.current = null;
+    }
+  };
+
+  const onInstallUpdate = async () => {
+    if (!downloadedUri) return;
+    try {
+      await installDownloadedApk(downloadedUri);
+    } catch {
+      setSnackbar('Could not open the installer. Allow installs from Just Scan in Android Settings, then try again.');
+    }
+  };
+
   const searching = query.trim().length > 0;
   const filtered = searching || favOnly || folderId !== null || dateFilter !== 'all';
 
@@ -418,26 +457,46 @@ export default function HomeScreen() {
           You have documents but no recent backup. Export one ZIP backup to keep them safe.
         </Banner>
       ) : null}
-      {updateInfo ? (
+      {updateInfo || downloadedUri ? (
         <Banner
           visible
           icon="cellphone-arrow-down"
-          actions={[
-            {
-              label: 'Download',
-              onPress: () => {
-                openUpdateDownload(updateInfo.downloadUrl).catch(() => undefined);
-              },
-            },
-            {
-              label: 'Later',
-              onPress: () => {
-                dismissUpdate(updateInfo.tag).catch(() => undefined);
-                setUpdateInfo(null);
-              },
-            },
-          ]}>
-          {`Update available: Just Scan ${updateInfo.tag}. Tap Download to get the new APK.`}
+          actions={
+            downloadedUri
+              ? [
+                  { label: 'Install', onPress: onInstallUpdate },
+                  {
+                    label: 'Later',
+                    onPress: () => {
+                      if (updateInfo) dismissUpdate(updateInfo.tag).catch(() => undefined);
+                      setUpdateInfo(null);
+                      setDownloadedUri(null);
+                    },
+                  },
+                ]
+              : downloadProgress !== null
+                ? [
+                    {
+                      label: 'Cancel download',
+                      onPress: () => updateAbortRef.current?.abort(),
+                    },
+                  ]
+                : [
+                    { label: 'Download', onPress: onDownloadUpdate },
+                    {
+                      label: 'Later',
+                      onPress: () => {
+                        if (updateInfo) dismissUpdate(updateInfo.tag).catch(() => undefined);
+                        setUpdateInfo(null);
+                      },
+                    },
+                  ]
+          }>
+          {downloadedUri
+            ? `Update ${updateInfo?.tag ?? ''} downloaded. Tap Install to update — your documents stay safe.`
+            : downloadProgress !== null
+              ? `Downloading update… ${Math.round(downloadProgress * 100)}% (stays in the app, no browser)`
+              : `Update available: Just Scan ${updateInfo?.tag}. Tap Download to update inside the app.`}
         </Banner>
       ) : null}
       {!loading && !error ? (
@@ -624,7 +683,7 @@ export default function HomeScreen() {
           keyboardDismissMode="on-drag"
           initialNumToRender={10}
           windowSize={5}
-          contentContainerStyle={[styles.listContent, { paddingBottom: 96 + insets.bottom }]}
+          contentContainerStyle={styles.listContent}
           ItemSeparatorComponent={() => <View style={{ height: spacing.md }} />}
           refreshControl={
             <RefreshControl
@@ -657,7 +716,11 @@ export default function HomeScreen() {
         <View
           style={[
             styles.batchBar,
-            { backgroundColor: theme.colors.surface, paddingBottom: spacing.sm + insets.bottom },
+            {
+              backgroundColor: theme.colors.surface,
+              borderTopColor: theme.colors.outlineVariant,
+              paddingBottom: spacing.sm,
+            },
           ]}>
           <Text variant="labelLarge" style={styles.batchCount}>
             {`${selectedIds.length} selected`}
@@ -685,7 +748,7 @@ export default function HomeScreen() {
       {!loading && !error && docs.length > 0 && !selectMode ? (
         <Animated.View
           entering={FadeInUp.duration(220).reduceMotion(ReduceMotion.System)}
-          style={[styles.fabWrap, { bottom: spacing.lg + insets.bottom }]}>
+          style={[styles.fabWrap, { bottom: spacing.lg }]}>
           <FAB
             icon="camera"
             label="Scan"
@@ -761,7 +824,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.sm,
     borderTopWidth: 1,
-    borderTopColor: '#D8D2C4',
     elevation: 4,
   },
   batchCount: {

@@ -14,7 +14,6 @@ import {
   TextInput,
   useTheme,
 } from 'react-native-paper';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 
 import { PageCard } from '@/components/PageCard';
@@ -35,7 +34,6 @@ import { radius, spacing } from '@/theme/paperTheme';
 export default function ScanSessionScreen() {
   const theme = useTheme();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const session = useScanSession();
   const [error, setError] = useState<string | null>(null);
   const [discardOpen, setDiscardOpen] = useState(false);
@@ -355,7 +353,7 @@ export default function ScanSessionScreen() {
             {
               backgroundColor: theme.colors.surface,
               borderTopColor: theme.colors.outlineVariant,
-              paddingBottom: spacing.md + insets.bottom,
+              paddingBottom: spacing.md,
             },
           ]}>
           <Text

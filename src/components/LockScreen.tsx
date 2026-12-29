@@ -1,15 +1,14 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Button, Text, TextInput } from 'react-native-paper';
+import { Button, Text, TextInput, useTheme } from 'react-native-paper';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 
 import { authenticateBiometric, canUseBiometrics, verifyPin } from '@/services/appLock';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { spacing } from '@/theme/paperTheme';
 
 export function LockScreen({ onUnlock }: { onUnlock: () => void }) {
-  const insets = useSafeAreaInsets();
+  const theme = useTheme();
   const [pin, setPin] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -49,8 +48,8 @@ export function LockScreen({ onUnlock }: { onUnlock: () => void }) {
   };
 
   return (
-    <View style={[styles.container, { paddingBottom: spacing.xxl + insets.bottom }]}>
-      <MaterialCommunityIcons name="shield-lock-outline" size={64} color="#0C5B45" />
+    <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
+      <MaterialCommunityIcons name="shield-lock-outline" size={64} color={theme.colors.primary} />
       <Text variant="headlineSmall">Just Scan is locked</Text>
       <Text variant="bodyMedium" style={styles.hint}>
         Enter your PIN to unlock your documents.
@@ -69,7 +68,7 @@ export function LockScreen({ onUnlock }: { onUnlock: () => void }) {
         style={styles.input}
       />
       {error ? (
-        <Text variant="bodySmall" style={styles.error}>
+        <Text variant="bodySmall" style={[styles.error, { color: theme.colors.error }]}>
           {error}
         </Text>
       ) : null}
@@ -92,7 +91,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: spacing.xxl,
     gap: spacing.md,
-    backgroundColor: '#F7F5F0',
   },
   hint: {
     textAlign: 'center',
@@ -102,9 +100,7 @@ const styles = StyleSheet.create({
     alignSelf: 'stretch',
     marginTop: spacing.md,
   },
-  error: {
-    color: '#B3261E',
-  },
+  error: {},
   button: {
     alignSelf: 'stretch',
   },

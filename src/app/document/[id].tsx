@@ -20,7 +20,6 @@ import {
 } from 'react-native-paper';
 import * as Clipboard from 'expo-clipboard';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DeleteDialog, FolderPickerDialog, RenameDialog } from '@/components/ConfirmDialogs';
 import { PdfViewer } from '@/components/document/PdfViewer';
@@ -71,7 +70,6 @@ function formatSize(bytes: number): string {
 export default function DocumentScreen() {
   const theme = useTheme();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
 
   const [doc, setDoc] = useState<DocumentDetail | null>(null);
@@ -634,7 +632,7 @@ export default function DocumentScreen() {
           elevation={4}
           style={[
             styles.bottomBar,
-            { backgroundColor: theme.colors.surface, paddingBottom: spacing.sm + insets.bottom },
+            { backgroundColor: theme.colors.surface, paddingBottom: spacing.sm },
           ]}>
           <Pressable
             style={styles.pagePill}

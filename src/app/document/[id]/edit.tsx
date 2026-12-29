@@ -11,7 +11,6 @@ import {
   Text,
   useTheme,
 } from 'react-native-paper';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PageCard } from '@/components/PageCard';
 import { PdfOptions } from '@/components/PdfOptions';
@@ -30,7 +29,6 @@ type Status = 'loading' | 'editing' | 'adding' | 'importing' | 'retaking' | 'sav
 export default function EditDocumentScreen() {
   const theme = useTheme();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
 
   const [name, setName] = useState('');
@@ -332,7 +330,7 @@ export default function EditDocumentScreen() {
           {
             backgroundColor: theme.colors.surface,
             borderTopColor: theme.colors.outlineVariant,
-            paddingBottom: spacing.md + insets.bottom,
+            paddingBottom: spacing.md,
           },
         ]}>
         <Text

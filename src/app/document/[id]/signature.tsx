@@ -1,19 +1,18 @@
 import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Appbar, Button, SegmentedButtons, Snackbar, Text } from 'react-native-paper';
+import { Appbar, Button, SegmentedButtons, Snackbar, Text, useTheme } from 'react-native-paper';
 import { EncodingType, File, Paths } from 'expo-file-system';
 import SignatureCanvas, { type SignatureViewRef } from 'react-native-signature-canvas';
 
 import { getDocument, replaceDocumentPdf } from '@/services/documents';
 import { stampPngOnPdf, type StampPlacement } from '@/services/pdfTools';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { spacing } from '@/theme/paperTheme';
 
 export default function SignatureScreen() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
+  const theme = useTheme();
   const params = useLocalSearchParams<{ id: string; page: string }>();
   const docId = params.id;
   const currentPage = Number.parseInt(params.page ?? '1', 10) || 1;
@@ -84,7 +83,7 @@ export default function SignatureScreen() {
           confirmText="Save"
           penColor="#1C2B26"
           backgroundColor="#FFFFFF"
-          style={styles.canvas}
+          style={[styles.canvas, { borderColor: theme.colors.outline }]}
         />
 
         <Text variant="titleSmall">Placement</Text>
@@ -108,7 +107,7 @@ export default function SignatureScreen() {
         />
       </View>
 
-      <View style={[styles.footer, { paddingBottom: spacing.lg + insets.bottom }]}>
+      <View style={[styles.footer, { paddingBottom: spacing.lg }]}>
         <Button mode="outlined" onPress={() => canvasRef.current?.clearSignature()} disabled={busy}>
           Clear
         </Button>
@@ -138,7 +137,6 @@ const styles = StyleSheet.create({
   },
   canvas: {
     flex: 1,
-    borderColor: '#7A8880',
     borderWidth: 1,
     borderRadius: 12,
   },

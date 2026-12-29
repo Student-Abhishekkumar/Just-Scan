@@ -1,17 +1,26 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, AppState, Appearance, View } from 'react-native';
+import { ActivityIndicator, AppState, Platform, useColorScheme, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Stack, useRouter } from 'expo-router';
 import { IconButton, PaperProvider, Portal } from 'react-native-paper';
+import { SafeAreaProvider, initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { LockScreen } from '@/components/LockScreen';
 import { isAppLockEnabled } from '@/services/appLock';
 import { darkPaperTheme, lightPaperTheme } from '@/theme/paperTheme';
 
-export default function RootLayout() {
-  const scheme = Appearance.getColorScheme();
+function RootContent() {
+  // Reactive hook: re-renders when the system switches light/dark,
+  // so Paper colours always match the phone theme.
+  const scheme = useColorScheme();
   const theme = scheme === 'dark' ? darkPaperTheme : lightPaperTheme;
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  // The whole app sits above the gesture/navigation bar. If the device
+  // reports no bottom inset (edge-to-edge quirk on some phones), fall
+  // back to a standard Android nav-bar height so bottom UI stays
+  // tappable instead of hiding under the phone buttons.
+  const bottomInset = insets.bottom > 0 ? insets.bottom : Platform.OS === 'android' ? 48 : 0;
   // null = still checking, true = locked, false = unlocked/no lock
   const [locked, setLocked] = useState<boolean | null>(null);
 
@@ -42,36 +51,59 @@ export default function RootLayout() {
   return (
     <PaperProvider theme={theme}>
       <Portal.Host>
-        <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
-        {locked === null ? (
-          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-            <ActivityIndicator size="large" color={theme.colors.primary} />
-          </View>
-        ) : locked ? (
-          <LockScreen onUnlock={() => setLocked(false)} />
-        ) : (
-          <Stack>
-            <Stack.Screen
-              name="index"
-              options={{
-                title: 'Just Scan',
-                headerRight: () => (
-                  <IconButton
-                    icon="cog-outline"
-                    accessibilityLabel="Settings"
-                    onPress={() => router.push('/settings' as never)}
-                  />
-                ),
-              }}
-            />
-            <Stack.Screen name="settings" options={{ title: 'Settings', headerShown: false }} />
-            <Stack.Screen name="scan-session" options={{ title: 'Review pages', headerShown: false }} />
-            <Stack.Screen name="document/[id]" options={{ headerShown: false }} />
-            <Stack.Screen name="document/[id]/edit" options={{ headerShown: false }} />
-            <Stack.Screen name="document/[id]/signature" options={{ headerShown: false }} />
-          </Stack>
-        )}
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: theme.colors.background,
+            paddingBottom: bottomInset,
+          }}>
+          <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+          {locked === null ? (
+            <View
+              style={{
+                flex: 1,
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: theme.colors.background,
+              }}>
+              <ActivityIndicator size="large" color={theme.colors.primary} />
+            </View>
+          ) : locked ? (
+            <LockScreen onUnlock={() => setLocked(false)} />
+          ) : (
+            <Stack>
+              <Stack.Screen
+                name="index"
+                options={{
+                  title: 'Just Scan',
+                  headerRight: () => (
+                    <IconButton
+                      icon="cog-outline"
+                      accessibilityLabel="Settings"
+                      onPress={() => router.push('/settings' as never)}
+                    />
+                  ),
+                }}
+              />
+              <Stack.Screen name="settings" options={{ title: 'Settings', headerShown: false }} />
+              <Stack.Screen name="scan-session" options={{ title: 'Review pages', headerShown: false }} />
+              <Stack.Screen name="document/[id]" options={{ headerShown: false }} />
+              <Stack.Screen name="document/[id]/edit" options={{ headerShown: false }} />
+              <Stack.Screen name="document/[id]/signature" options={{ headerShown: false }} />
+            </Stack>
+          )}
+        </View>
       </Portal.Host>
     </PaperProvider>
+  );
+}
+
+export default function RootLayout() {
+  // Explicit provider with initial metrics so insets are correct from
+  // the very first frame (avoids a flash of zero-inset layout).
+  return (
+    <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+      <RootContent />
+    </SafeAreaProvider>
   );
 }

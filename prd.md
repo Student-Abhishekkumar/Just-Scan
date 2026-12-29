@@ -486,3 +486,15 @@ for each item below (especially doko encryption and OCR runtime):
 - Auto in-app update check (GitHub Releases, 6-hour throttle,
   silent on failure; needs a published + publicly reachable
   release to ever trigger on phones).
+- In-app update download/install (test.9): APK downloads inside
+  the app with progress/cancel, then opens the Android installer
+  (first use may require allowing installs from Just Scan).
+- Nav-bar overlap fix (test.9): whole app now sits above the
+  gesture/navigation bar via a root-level bottom inset (with a
+  48dp Android fallback when the device reports 0) and explicit
+  SafeAreaProvider initial metrics; per-screen inset additions
+  removed to avoid double gaps.
+- Dark-theme readability fix (test.9): reactive useColorScheme,
+  LockScreen/settings/batch-bar/signature now use theme colours
+  instead of hardcoded light colours; dark secondary text and
+  outlines brightened.

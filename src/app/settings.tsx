@@ -12,6 +12,7 @@ import {
   Switch,
   Text,
   TextInput,
+  useTheme,
 } from 'react-native-paper';
 
 import {
@@ -33,12 +34,11 @@ import {
   type DocumentSummary,
 } from '@/services/documents';
 import { getSetting } from '@/db/database';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { spacing } from '@/theme/paperTheme';
 
 export default function SettingsScreen() {
-  const insets = useSafeAreaInsets();
+  const theme = useTheme();
   const [lockEnabled, setLockEnabled] = useState(false);
   const [pinSet, setPinSet] = useState(false);
   const [biometric, setBiometric] = useState(false);
@@ -204,7 +204,7 @@ export default function SettingsScreen() {
       <Appbar.Header>
         <Appbar.Content title="Settings" />
       </Appbar.Header>
-      <ScrollView contentContainerStyle={[styles.body, { paddingBottom: spacing.xxxl + insets.bottom }]}>
+      <ScrollView contentContainerStyle={styles.body}>
         <Text variant="titleMedium" style={styles.section}>
           Security
         </Text>
@@ -280,7 +280,7 @@ export default function SettingsScreen() {
                   <Button
                     compact
                     icon="delete-forever-outline"
-                    textColor="#B3261E"
+                    textColor={theme.colors.error}
                     onPress={() => setForeverTarget(doc)}
                     disabled={busy}>
                     Forever
@@ -392,7 +392,7 @@ export default function SettingsScreen() {
             <Button onPress={() => setForeverTarget(null)} disabled={busy}>
               Cancel
             </Button>
-            <Button mode="contained" buttonColor="#B3261E" icon="delete-forever-outline" onPress={onDeleteForever} loading={busy} disabled={busy}>
+            <Button mode="contained" buttonColor={theme.colors.error} icon="delete-forever-outline" onPress={onDeleteForever} loading={busy} disabled={busy}>
               Delete forever
             </Button>
           </Dialog.Actions>

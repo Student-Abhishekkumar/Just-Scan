@@ -1,5 +1,7 @@
 import Constants from 'expo-constants';
 import * as Application from 'expo-application';
+import { File, Paths } from 'expo-file-system';
+import * as IntentLauncher from 'expo-intent-launcher';
 import { Linking } from 'react-native';
 
 import { getSetting, setSetting } from '@/db/database';
@@ -38,6 +40,7 @@ export interface UpdateInfo {
   buildNumber: number;
   downloadUrl: string;
   htmlUrl: string;
+  assetSize?: number;
 }
 
 export { CURRENT_BUILD_NUMBER, isNewer, parseReleaseTag } from '@/services/appUpdateVersion';
@@ -73,7 +76,7 @@ export async function checkForUpdate(): Promise<UpdateInfo | null> {
     const data = (await res.json()) as {
       tag_name?: string;
       html_url?: string;
-      assets?: { name: string; browser_download_url: string }[];
+      assets?: { name: string; browser_download_url: string; size?: number }[];
     };
     const tag = data.tag_name ?? '';
     const parsed = parseReleaseTag(tag);
@@ -94,6 +97,7 @@ export async function checkForUpdate(): Promise<UpdateInfo | null> {
       buildNumber: parsed.build,
       downloadUrl: apk?.browser_download_url ?? data.html_url,
       htmlUrl: data.html_url,
+      assetSize: apk?.size,
     };
   } catch {
     return null;
@@ -104,6 +108,66 @@ export async function dismissUpdate(tag: string): Promise<void> {
   await setSetting(DISMISSED_KEY, tag).catch(() => undefined);
 }
 
+/** Opens a URL in the browser. Kept only as a fallback path. */
 export async function openUpdateDownload(url: string): Promise<void> {
   await Linking.openURL(url);
+}
+
+const UPDATE_FILE_NAME = 'justscan-update.apk';
+
+function updateCacheFile(): File {
+  return new File(Paths.cache, UPDATE_FILE_NAME);
+}
+
+/**
+ * Downloads the update APK inside the app (with progress).
+ * Returns a content:// URI usable by the installer intent.
+ */
+export async function downloadUpdateApk(
+  info: UpdateInfo,
+  onProgress: (fraction: number) => void,
+  signal?: AbortSignal,
+): Promise<string> {
+  const dest = updateCacheFile();
+  if (dest.exists) {
+    dest.delete();
+  }
+  const file = await File.downloadFileAsync(info.downloadUrl, dest, {
+    idempotent: true,
+    signal,
+    onProgress: (data) => {
+      if (data.totalBytes > 0) {
+        onProgress(Math.min(1, data.bytesWritten / data.totalBytes));
+      }
+    },
+  });
+  if (info.assetSize && file.size !== info.assetSize) {
+    throw new Error('Downloaded file is incomplete. Please try again.');
+  }
+  onProgress(1);
+  return file.contentUri ?? file.uri;
+}
+
+/** Returns the content URI of a previously downloaded update APK, if present. */
+export async function getDownloadedUpdateUri(): Promise<string | null> {
+  const file = updateCacheFile();
+  if (!file.exists || file.size < 1_000_000) {
+    return null;
+  }
+  return file.contentUri ?? file.uri;
+}
+
+/**
+ * Opens the Android system installer for a downloaded APK.
+ * First use may require the user to allow installs from Just
+ * Scan in Android Settings (system security requirement —
+ * silent installs are not possible for normal apps).
+ */
+export async function installDownloadedApk(contentUri: string): Promise<void> {
+  await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
+    data: contentUri,
+    type: 'application/vnd.android.package-archive',
+    // FLAG_GRANT_READ_URI_PERMISSION
+    flags: 1,
+  });
 }
