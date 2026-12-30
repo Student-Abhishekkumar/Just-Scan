@@ -13,7 +13,8 @@ const { withAndroidManifest } = require('@expo/config-plugins');
  */
 module.exports = function withInstallPackagesPermission(config) {
   return withAndroidManifest(config, (config) => {
-    const manifest = config.modResults;
+    // modResults shape: { manifest: { 'uses-permission': [...], ... } }
+    const manifest = config.modResults.manifest ?? config.modResults;
     manifest['uses-permission'] = manifest['uses-permission'] || [];
     const permission = 'android.permission.REQUEST_INSTALL_PACKAGES';
     const exists = manifest['uses-permission'].some(
