@@ -212,3 +212,15 @@ export async function installDownloadedApk(contentUri: string): Promise<void> {
     flags: 1,
   });
 }
+
+/**
+ * Opens Android's per-source "install unknown apps" settings for
+ * Just Scan, where the user grants the install permission. Used
+ * when the installer intent fails (permission not granted yet).
+ */
+export async function openInstallPermissionSettings(): Promise<void> {
+  const packageId = Application.applicationId ?? 'com.studentabhishekkumar.justscan';
+  await IntentLauncher.startActivityAsync(IntentLauncher.ActivityAction.MANAGE_UNKNOWN_APP_SOURCES, {
+    data: `package:${packageId}`,
+  });
+}

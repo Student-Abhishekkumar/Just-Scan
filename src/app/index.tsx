@@ -52,6 +52,7 @@ import {
   downloadUpdateApk,
   getDownloadedUpdateUri,
   installDownloadedApk,
+  openInstallPermissionSettings,
   type UpdateInfo,
 } from '@/services/appUpdate';
 import { spacing } from '@/theme/paperTheme';
@@ -355,7 +356,12 @@ export default function HomeScreen() {
     try {
       await installDownloadedApk(downloadedUri);
     } catch {
-      setSnackbar('Could not open the installer. Allow installs from Just Scan in Android Settings, then try again.');
+      // Installer blocked (usually the per-source install
+      // permission is not granted yet): take the user straight to
+      // the Android settings page for it, then they can return
+      // and tap Install again — the download is kept.
+      setSnackbar('Allow installs from Just Scan here, then tap Install again.');
+      await openInstallPermissionSettings().catch(() => undefined);
     }
   };
 

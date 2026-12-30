@@ -489,6 +489,13 @@ for each item below (especially doko encryption and OCR runtime):
 - In-app update download/install (test.9): APK downloads inside
   the app with progress/cancel, then opens the Android installer
   (first use may require allowing installs from Just Scan).
+- Install-permission fix (test.13): the manifest lacked
+  `REQUEST_INSTALL_PACKAGES`, so Android silently blocked the
+  installer intent and tapping Install did nothing. Declared via
+  config plugin `plugins/withInstallPackagesPermission.js`; on
+  installer failure the app now opens Android's per-source
+  "install unknown apps" settings for Just Scan and keeps the
+  downloaded APK so Install can be retried immediately.
 - Update check reliability (test.12): automatic check throttle
   reduced 6h → 1h and only starts after a successful response
   (failed checks retry next launch — previously a failed check
