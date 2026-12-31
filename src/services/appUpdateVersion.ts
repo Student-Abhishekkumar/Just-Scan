@@ -1,7 +1,7 @@
 /** Pure version helpers for the update check. No native imports. */
 
 /** Increment for every test build (v1.0.0-test.<n>); 0 = production. */
-export const CURRENT_BUILD_NUMBER = 13;
+export const CURRENT_BUILD_NUMBER = 14;
 
 export type Semver = [number, number, number];
 

@@ -489,6 +489,16 @@ for each item below (especially doko encryption and OCR runtime):
 - In-app update download/install (test.9): APK downloads inside
   the app with progress/cancel, then opens the Android installer
   (first use may require allowing installs from Just Scan).
+- UI rework (test.14, developer-approved after screenshot
+  preview): production UI migrated from React Native Paper to
+  React Native Reusables (shadcn-style components via CLI,
+  NativeWind 4 + Tailwind 3, @rn-primitives) with the existing
+  Ink & Paper palette as CSS-variable tokens in src/global.css
+  (light/dark follow the system scheme). Screens render through
+  src/components/ui-app.tsx (Paper-shaped adapter over the
+  Reusables primitives); all features/logic unchanged. The
+  earlier HeroUI Native migration (branch ui-heroui) remains
+  abandoned/unmerged.
 - Install-permission fix (test.13): the manifest lacked
   `REQUEST_INSTALL_PACKAGES`, so Android silently blocked the
   installer intent and tapping Install did nothing. Declared via
