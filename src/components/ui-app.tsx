@@ -13,6 +13,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button as RButton } from '@/components/ui/button';
 import { Input as RInput } from '@/components/ui/input';
@@ -582,8 +583,11 @@ export function Banner({ visible = true, icon, actions, style, children }: Banne
 /* ---------------- Appbar ---------------- */
 
 function AppbarHeader({ children, style }: { children?: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const insets = useSafeAreaInsets();
   return (
-    <View className="h-14 flex-row items-center border-b border-border bg-card px-1" style={style}>
+    <View
+      className="flex-row items-center border-b border-border bg-card px-1"
+      style={[{ height: 56 + insets.top, paddingTop: insets.top }, style]}>
       {children}
     </View>
   );
