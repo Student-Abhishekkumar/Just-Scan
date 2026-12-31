@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Dialog, Portal, Text, TextInput, useTheme } from 'react-native-paper';
+import { Button, Dialog, Portal, Text, TextInput, useTheme } from '@/components/ui-app';
 import { INVALID_NAME_CHARS } from '@/services/suggestedName';
 
 interface RenameDialogProps {

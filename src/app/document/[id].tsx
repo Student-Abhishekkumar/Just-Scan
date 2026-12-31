@@ -17,7 +17,7 @@ import {
   Text,
   TextInput,
   useTheme,
-} from 'react-native-paper';
+} from '@/components/ui-app';
 import * as Clipboard from 'expo-clipboard';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 

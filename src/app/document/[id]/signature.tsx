@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Appbar, Button, SegmentedButtons, Snackbar, Text, useTheme } from 'react-native-paper';
+import { Appbar, Button, SegmentedButtons, Snackbar, Text, useTheme } from '@/components/ui-app';
 import { EncodingType, File, Paths } from 'expo-file-system';
 import SignatureCanvas, { type SignatureViewRef } from 'react-native-signature-canvas';
 

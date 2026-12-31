@@ -13,7 +13,7 @@ import {
   Text,
   TextInput,
   useTheme,
-} from 'react-native-paper';
+} from '@/components/ui-app';
 
 import {
   canUseBiometrics,

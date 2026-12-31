@@ -1,19 +1,22 @@
+import '../global.css';
+
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, AppState, Platform, useColorScheme, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Stack, useRouter } from 'expo-router';
-import { IconButton, PaperProvider, Portal } from 'react-native-paper';
 import { SafeAreaProvider, initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { LockScreen } from '@/components/LockScreen';
+import { IconButton } from '@/components/ui-app';
 import { isAppLockEnabled } from '@/services/appLock';
-import { darkPaperTheme, lightPaperTheme } from '@/theme/paperTheme';
+import { darkColors, lightColors } from '@/theme/paperTheme';
 
 function RootContent() {
-  // Reactive hook: re-renders when the system switches light/dark,
-  // so Paper colours always match the phone theme.
+  // Reactive hook: re-renders when the system switches light/dark.
+  // NativeWind tokens (src/global.css) follow the same system
+  // scheme via their media-query definitions.
   const scheme = useColorScheme();
-  const theme = scheme === 'dark' ? darkPaperTheme : lightPaperTheme;
+  const colors = scheme === 'dark' ? darkColors : lightColors;
   const router = useRouter();
   const insets = useSafeAreaInsets();
   // The whole app sits above the gesture/navigation bar. Some phones
@@ -49,59 +52,55 @@ function RootContent() {
   }, []);
 
   return (
-    <PaperProvider theme={theme}>
-      <Portal.Host>
+    <View
+      style={{
+        flex: 1,
+        backgroundColor: colors.background,
+        paddingBottom: bottomInset,
+      }}>
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+      {locked === null ? (
         <View
           style={{
             flex: 1,
-            backgroundColor: theme.colors.background,
-            paddingBottom: bottomInset,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: colors.background,
           }}>
-          <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
-          {locked === null ? (
-            <View
-              style={{
-                flex: 1,
-                alignItems: 'center',
-                justifyContent: 'center',
-                backgroundColor: theme.colors.background,
-              }}>
-              <ActivityIndicator size="large" color={theme.colors.primary} />
-            </View>
-          ) : locked ? (
-            <LockScreen onUnlock={() => setLocked(false)} />
-          ) : (
-            <Stack
-              screenOptions={{
-                // Navigation headers do not follow the Paper theme by
-                // default (white bar in dark mode) — theme them here.
-                headerStyle: { backgroundColor: theme.colors.surface },
-                headerTintColor: theme.colors.onSurface,
-                headerTitleStyle: { color: theme.colors.onSurface },
-              }}>
-              <Stack.Screen
-                name="index"
-                options={{
-                  title: 'Just Scan',
-                  headerRight: () => (
-                    <IconButton
-                      icon="cog-outline"
-                      accessibilityLabel="Settings"
-                      onPress={() => router.push('/settings' as never)}
-                    />
-                  ),
-                }}
-              />
-              <Stack.Screen name="settings" options={{ title: 'Settings', headerShown: false }} />
-              <Stack.Screen name="scan-session" options={{ title: 'Review pages', headerShown: false }} />
-              <Stack.Screen name="document/[id]" options={{ headerShown: false }} />
-              <Stack.Screen name="document/[id]/edit" options={{ headerShown: false }} />
-              <Stack.Screen name="document/[id]/signature" options={{ headerShown: false }} />
-            </Stack>
-          )}
+          <ActivityIndicator size="large" color={colors.primary} />
         </View>
-      </Portal.Host>
-    </PaperProvider>
+      ) : locked ? (
+        <LockScreen onUnlock={() => setLocked(false)} />
+      ) : (
+        <Stack
+          screenOptions={{
+            // Navigation headers do not follow the app theme by
+            // default (white bar in dark mode) — theme them here.
+            headerStyle: { backgroundColor: colors.surface },
+            headerTintColor: colors.onSurface,
+            headerTitleStyle: { color: colors.onSurface },
+          }}>
+          <Stack.Screen
+            name="index"
+            options={{
+              title: 'Just Scan',
+              headerRight: () => (
+                <IconButton
+                  icon="cog-outline"
+                  accessibilityLabel="Settings"
+                  onPress={() => router.push('/settings' as never)}
+                />
+              ),
+            }}
+          />
+          <Stack.Screen name="settings" options={{ title: 'Settings', headerShown: false }} />
+          <Stack.Screen name="scan-session" options={{ title: 'Review pages', headerShown: false }} />
+          <Stack.Screen name="document/[id]" options={{ headerShown: false }} />
+          <Stack.Screen name="document/[id]/edit" options={{ headerShown: false }} />
+          <Stack.Screen name="document/[id]/signature" options={{ headerShown: false }} />
+        </Stack>
+      )}
+    </View>
   );
 }
 

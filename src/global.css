@@ -1,0 +1,58 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * Just Scan design tokens ("Ink & Paper") in shadcn form.
+ * Light values are the exact Paper light theme colours; dark values
+ * are the Paper dark theme colours. The app follows the system
+ * colour scheme (darkMode: 'media' in tailwind.config.js).
+ */
+@layer base {
+  :root {
+    --background: 43 30% 95%;
+    --foreground: 160 21% 14%;
+    --card: 48 100% 99%;
+    --card-foreground: 160 21% 14%;
+    --popover: 48 100% 99%;
+    --popover-foreground: 160 21% 14%;
+    --primary: 163 77% 20%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 197 36% 88%;
+    --secondary-foreground: 199 46% 16%;
+    --muted: 42 28% 88%;
+    --muted-foreground: 156 10% 30%;
+    --accent: 42 28% 88%;
+    --accent-foreground: 160 21% 14%;
+    --destructive: 3 71% 41%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 42 20% 81%;
+    --input: 42 20% 81%;
+    --ring: 163 77% 20%;
+    --radius: 0.75rem;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --background: 150 16% 7%;
+      --foreground: 140 12% 91%;
+      --card: 150 15% 11%;
+      --card-foreground: 140 12% 91%;
+      --popover: 150 15% 11%;
+      --popover-foreground: 140 12% 91%;
+      --primary: 156 45% 69%;
+      --primary-foreground: 164 79% 11%;
+      --secondary: 198 35% 25%;
+      --secondary-foreground: 197 36% 88%;
+      --muted: 140 11% 16%;
+      --muted-foreground: 144 13% 77%;
+      --accent: 140 11% 16%;
+      --accent-foreground: 140 12% 91%;
+      --destructive: 6 100% 84%;
+      --destructive-foreground: 357 100% 21%;
+      --border: 148 10% 30%;
+      --input: 148 10% 30%;
+      --ring: 156 45% 69%;
+    }
+  }
+}

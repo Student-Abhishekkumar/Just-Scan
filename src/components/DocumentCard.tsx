@@ -8,7 +8,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import { Card, Checkbox, Divider, IconButton, Menu, Text, useTheme } from 'react-native-paper';
+import { Card, Checkbox, Divider, IconButton, Menu, Text, useTheme } from '@/components/ui-app';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 
 import type { DocumentSummary } from '@/services/documents';

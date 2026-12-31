@@ -1,7 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
 import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
-import { IconButton, Surface, Text, useTheme } from 'react-native-paper';
+import { IconButton, Surface, Text, useTheme } from '@/components/ui-app';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 
 import type { SessionPage } from '@/state/scanSession';

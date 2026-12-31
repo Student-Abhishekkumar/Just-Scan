@@ -1,5 +1,5 @@
 import { StyleSheet, View } from 'react-native';
-import { SegmentedButtons, Surface, Text, useTheme } from 'react-native-paper';
+import { SegmentedButtons, Surface, Text, useTheme } from '@/components/ui-app';
 
 import type { PageSize, PdfQuality } from '@/services/images';
 import { radius, spacing } from '@/theme/paperTheme';

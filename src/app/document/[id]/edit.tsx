@@ -10,7 +10,7 @@ import {
   Surface,
   Text,
   useTheme,
-} from 'react-native-paper';
+} from '@/components/ui-app';
 
 import { PageCard } from '@/components/PageCard';
 import { PdfOptions } from '@/components/PdfOptions';

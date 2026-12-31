@@ -15,7 +15,7 @@ import {
   Snackbar,
   Text,
   useTheme,
-} from 'react-native-paper';
+} from '@/components/ui-app';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import Animated, { FadeInUp, ReduceMotion } from 'react-native-reanimated';
 
